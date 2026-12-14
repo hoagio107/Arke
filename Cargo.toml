@@ -17,6 +17,8 @@ members = [
     "tools/genicon",
     "tools/xtask",
     "plugins/design-preview",
+    "plugins/arke-shellguard",
+    "plugins/arke-shell",
 ]
 default-members = ["crates/app", "crates/dialog", "crates/indexd"]
 # Patched copies of upstream crates (see third_party/README.md), not workspace members.
@@ -56,6 +58,7 @@ arke-indexd = { path = "crates/indexd" }
 arke-notes = { path = "crates/notes" }
 arke-platform = { path = "crates/platform" }
 arke-remote = { path = "crates/remote" }
+arke-shellguard = { path = "plugins/arke-shellguard" }
 arke-ui = { path = "crates/ui" }
 arke-video = { path = "crates/video" }
 

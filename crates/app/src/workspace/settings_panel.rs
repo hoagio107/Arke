@@ -54,6 +54,7 @@ mod reset;
 mod rows;
 mod search;
 mod search_page;
+mod shell;
 mod shortcuts;
 mod sorting;
 mod startup;

@@ -546,6 +546,36 @@ dependencies = [
 ]
 
 [[package]]
+name = "arke-shell"
+version = "0.13.1"
+dependencies = [
+ "arke-core",
+ "arke-platform",
+ "arke-shellguard",
+ "arke-ui",
+ "flume",
+ "gpui-pre",
+ "gpui-pre-platform",
+ "image",
+ "jiff",
+ "nucleo",
+ "serde",
+ "serde_json",
+ "tempfile",
+ "windows 0.62.2",
+]
+
+[[package]]
+name = "arke-shellguard"
+version = "0.13.1"
+dependencies = [
+ "serde",
+ "serde_json",
+ "tempfile",
+ "windows 0.62.2",
+]
+
+[[package]]
 name = "arke-ui"
 version = "0.13.1"
 dependencies = [

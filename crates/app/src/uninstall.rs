@@ -247,9 +247,10 @@ fn running_copies() -> Vec<PathBuf> {
             let stem = path
                 .file_stem()
                 .map_or_default(|n| n.to_string_lossy().to_lowercase());
-            // Exclude the search service (`arke-indexd`) and optional preview plugins
+            // Exclude the search service (`arke-indexd`), optional shell companions
+            // (`arke-shell`, `arke-shellguard`), and optional preview plugins
             // (`arke-design-preview` or any binary inside `...\Arke\plugins\...`) so a running
-            // plugin never tricks uninstall into thinking another copy of Arke is open.
+            // companion never tricks uninstall into thinking another copy of Arke is open.
             let in_plugins = path
                 .components()
                 .any(|c| c.as_os_str().eq_ignore_ascii_case("plugins"));
@@ -258,6 +259,8 @@ fn running_copies() -> Vec<PathBuf> {
                 && (stem == "arke"
                     || (stem.starts_with("arke-")
                         && stem != "arke-indexd"
+                        && stem != "arke-shell"
+                        && stem != "arke-shellguard"
                         && !stem.starts_with("arke-design-preview")))
         })
         .collect()
@@ -635,6 +638,9 @@ fn run_step(step: &Step, exe: &Path) -> Outcome {
                     return Outcome::Failed(err.to_string());
                 }
             }
+            if std::env::var_os("ARKE_UNINSTALL_SANDBOX").is_none() {
+                restore_arke_shell_if_configured(exe);
+            }
             if settings.as_deref().is_some_and(|path| {
                 (*folders && !crate::settings::turn_off_takeover(path))
                     || (*dialogs && !crate::settings::turn_off_dialogs(path))
@@ -676,6 +682,65 @@ fn run_step(step: &Step, exe: &Path) -> Outcome {
                 |()| Outcome::Done(Some(t!("uninstall.exe_later").into_owned())),
             ),
         },
+    }
+}
+
+/// Clears per-user `HKCU\...\Winlogon\Shell` if it points at `arke-shellguard` / `arke-shell`,
+/// and runs `arke-shellguard --restore` when present so no hidden taskbar or modified work area
+/// survives uninstall.
+fn restore_arke_shell_if_configured(exe: &Path) {
+    use std::os::windows::process::CommandExt as _;
+    use windows::Win32::Foundation::ERROR_SUCCESS;
+    use windows::Win32::System::Registry::{
+        HKEY_CURRENT_USER, KEY_SET_VALUE, RegDeleteValueW, RegOpenKeyExW,
+    };
+    use windows::core::PCWSTR;
+
+    const CREATE_NO_WINDOW: u32 = 0x0800_0000;
+    const WINLOGON: &str = r"Software\Microsoft\Windows NT\CurrentVersion\Winlogon";
+
+    if let Some(val) =
+        crate::platform::windows::read_reg_string(HKEY_CURRENT_USER, WINLOGON, "Shell")
+        && val.to_ascii_lowercase().contains("arke-shell")
+    {
+        let subkey = arke_core::wide(WINLOGON);
+        let value = arke_core::wide("Shell");
+        let mut hkey = windows::Win32::System::Registry::HKEY::default();
+        // SAFETY: `subkey` is NUL-terminated UTF-16 and `hkey` is a valid out-pointer.
+        let opened = unsafe {
+            RegOpenKeyExW(
+                HKEY_CURRENT_USER,
+                PCWSTR(subkey.as_ptr()),
+                Some(0),
+                KEY_SET_VALUE,
+                &raw mut hkey,
+            )
+        };
+        if opened == ERROR_SUCCESS {
+            // SAFETY: `hkey` is open for write and `value` is NUL-terminated UTF-16.
+            let _ = unsafe { RegDeleteValueW(hkey, PCWSTR(value.as_ptr())) };
+            // SAFETY: `hkey` was opened above and is closed once here.
+            let _ = unsafe { windows::Win32::System::Registry::RegCloseKey(hkey) };
+        }
+    }
+
+    let mut guard_candidates = vec![exe.with_file_name("arke-shellguard.exe")];
+    if let Some(appdata) = std::env::var_os("APPDATA") {
+        guard_candidates.push(
+            PathBuf::from(appdata)
+                .join("Arke")
+                .join("plugins")
+                .join("arke-shellguard.exe"),
+        );
+    }
+    if let Some(guard) = guard_candidates.into_iter().find(|p| p.is_file()) {
+        let _ = std::process::Command::new(guard)
+            .arg("--restore")
+            .creation_flags(CREATE_NO_WINDOW)
+            .stdin(std::process::Stdio::null())
+            .stdout(std::process::Stdio::null())
+            .stderr(std::process::Stdio::null())
+            .status();
     }
 }
 

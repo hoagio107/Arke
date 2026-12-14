@@ -15,7 +15,7 @@ use rust_i18n::t;
 use super::rows::{group_with, needs};
 use super::{
     Page, SettingsPanel, about, appearance, arrangement, context_menu, dialog, files, general,
-    reset, search, search_page, shortcuts, sorting, startup, tabs_sidebar,
+    reset, search, search_page, shell, shortcuts, sorting, startup, tabs_sidebar,
 };
 use crate::assets::Icon;
 use crate::settings::Settings;
@@ -1381,6 +1381,22 @@ pub(super) static ROWS: &[Row] = &[
     .words(&[
         "plugin", "plugins", "psd", "psb", "ai", "cdr", "eps", "indd", "design", "3d", "stl",
         "obj", "glb", "dxf", "cad",
+    ]),
+    Row::new(
+        (P::Integration, G::Programs, 30),
+        "arke-shell",
+        "arke_shell.title",
+        shell::arke_shell_row,
+    )
+    .when(|_| cfg!(windows))
+    .words(&[
+        "shell",
+        "taskbar",
+        "tray",
+        "launcher",
+        "desktop",
+        "explorer",
+        "shellguard",
     ]),
     // About and updates.
     Row::new(

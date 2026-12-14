@@ -111,6 +111,24 @@ jobs:
           cp "target/dist/${TARGET}/release/arke-design-preview.exe" "$out"
           sha256sum "$out" | sed "s|dist/||" > "${out}.sha256"
           ls -l "$out" "${out}.sha256"
+      - name: build Arke Shell and ShellGuard companions
+        shell: bash
+        env:
+          ARCH: ${{ matrix.arch }}
+        run: |
+          if [ "$ARCH" = "arm64" ]; then
+            TARGET="aarch64-pc-windows-msvc"
+          else
+            TARGET="x86_64-pc-windows-msvc"
+          fi
+          cargo build --locked --release -p arke-shellguard -p arke-shell --target "$TARGET" --target-dir target/dist
+          guard_out="dist/Arke-ShellGuard-${ARCH}.exe"
+          shell_out="dist/Arke-Shell-${ARCH}.exe"
+          cp "target/dist/${TARGET}/release/arke-shellguard.exe" "$guard_out"
+          cp "target/dist/${TARGET}/release/arke-shell.exe" "$shell_out"
+          sha256sum "$guard_out" | sed "s|dist/||" > "${guard_out}.sha256"
+          sha256sum "$shell_out" | sed "s|dist/||" > "${shell_out}.sha256"
+          ls -l "$guard_out" "${guard_out}.sha256" "$shell_out" "${shell_out}.sha256"
       # The shipped exe's size budget (perf.yml gates a thin-LTO build of pull requests against its
       # own). A warning, not a failure: a tag's release shouldn't stop on this.
       - name: exe size budget
