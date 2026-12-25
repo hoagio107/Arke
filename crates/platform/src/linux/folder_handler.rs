@@ -441,7 +441,7 @@ fn write_over(temp: &Path, path: &Path, text: &str) -> io::Result<()> {
 mod tests {
     use super::*;
 
-    const ARKE: &str = "io.github.koimsurai.Arke.desktop";
+    const ARKE: &str = "io.github.hoagio107.Foldy.desktop";
 
     fn places(root: &Path, desktops: &[&str]) -> Places {
         Places {

@@ -59,7 +59,7 @@ pub fn socket_dir() -> io::Result<PathBuf> {
 /// the XDG spec says.
 fn socket_dir_for(runtime: Option<OsString>, tmp: &Path, uid: u32) -> PathBuf {
     match runtime.map(PathBuf::from).filter(|dir| dir.is_absolute()) {
-        Some(runtime) => runtime.join("arke"),
+        Some(runtime) => runtime.join("foldy"),
         None => tmp.join(format!("arke-{uid}")),
     }
 }

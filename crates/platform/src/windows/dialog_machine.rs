@@ -26,8 +26,21 @@ use std::path::{Path, PathBuf};
 
 use arke_core::folder_handler::{Error as RegError, RegValue, Registry};
 use serde::{Deserialize, Serialize};
+use windows::Win32::Foundation::{ERROR_SUCCESS, HLOCAL};
+use windows::Win32::Security::Authorization::{
+    ConvertStringSecurityDescriptorToSecurityDescriptorW, SDDL_REVISION_1, SE_FILE_OBJECT,
+    SetNamedSecurityInfoW,
+};
+use windows::Win32::Security::{
+    ACL, DACL_SECURITY_INFORMATION, GetSecurityDescriptorDacl, GetSecurityDescriptorOwner,
+    OWNER_SECURITY_INFORMATION, PROTECTED_DACL_SECURITY_INFORMATION, PSECURITY_DESCRIPTOR, PSID,
+};
+use windows::Win32::Storage::FileSystem::{
+    FILE_ATTRIBUTE_REPARSE_POINT, GetFileAttributesW, INVALID_FILE_ATTRIBUTES,
+};
+use windows::core::{BOOL, HSTRING, Owned};
 
-use super::dialog_reg::{self, CLASSES, CLASSES_WOW64};
+use super::dialog_reg::{self, CLASSES, CLASSES_WOW64, SIDECAR_NAME, SOURCE_SIDECAR_NAME};
 
 /// Only these exact HKLM subtrees may ever be touched by [`ScopedMachineRegistry`].
 const ALLOWED_PREFIXES: [&str; 4] = [
@@ -218,12 +231,127 @@ fn restore_in(reg: &dyn Registry, classes_root: &str, backup: &HklmBackup) -> st
     Ok(())
 }
 
-/// Machine-wide staging directory (`%ProgramData%\Arke\dialog`), readable by elevated apps.
+/// Protected SDDL for `%ProgramData%\Arke` and `%ProgramData%\Arke\dialog`:
+/// Owner = Built-in Administrators, Protected DACL (no inherited `CREATOR OWNER` ACE),
+/// Full Control for SYSTEM and Built-in Administrators, Read & Execute only for Built-in Users.
+const ADMIN_STAGE_SDDL: &str = "O:BAD:PAI(A;OICI;FA;;;SY)(A;OICI;FA;;;BA)(A;OICI;FRFX;;;BU)";
+
+/// Rejects reparse points / junctions and enforces an admin-only write DACL on `dir` so a
+/// standard user cannot pre-create or tamper with `%ProgramData%\Arke\dialog`.
+fn ensure_admin_only_dir(dir: &Path) -> std::io::Result<()> {
+    let existed = dir.exists();
+    if existed {
+        let wide = HSTRING::from(dir.as_os_str());
+        // SAFETY: `wide` is a NUL-terminated UTF-16 path string.
+        let attrs = unsafe { GetFileAttributesW(&wide) };
+        if attrs == INVALID_FILE_ATTRIBUTES || (attrs & FILE_ATTRIBUTE_REPARSE_POINT.0) != 0 {
+            return Err(std::io::Error::new(
+                std::io::ErrorKind::PermissionDenied,
+                format!("refusing reparse point or unreadable dir {}", dir.display()),
+            ));
+        }
+    } else {
+        std::fs::create_dir(dir)?;
+    }
+    let sddl = HSTRING::from(ADMIN_STAGE_SDDL);
+    let mut sd = PSECURITY_DESCRIPTOR::default();
+    // SAFETY: `sddl` is a NUL-terminated UTF-16 string; `sd` is freed via `Owned` below.
+    unsafe {
+        ConvertStringSecurityDescriptorToSecurityDescriptorW(
+            &sddl,
+            SDDL_REVISION_1,
+            &raw mut sd,
+            None,
+        )
+    }
+    .map_err(|e| std::io::Error::other(format!("parsing admin stage SDDL: {e}")))?;
+    // SAFETY: `sd` was allocated by `ConvertStringSecurityDescriptorToSecurityDescriptorW`.
+    let _sd_guard = unsafe { Owned::new(HLOCAL(sd.0)) };
+
+    let mut owner = PSID::default();
+    let mut owner_defaulted = BOOL::default();
+    // SAFETY: `sd` is valid for the duration of this function; out pointers are valid.
+    unsafe { GetSecurityDescriptorOwner(sd, &raw mut owner, &raw mut owner_defaulted) }
+        .map_err(|e| std::io::Error::other(format!("reading SDDL owner: {e}")))?;
+
+    let mut dacl_present = BOOL::default();
+    let mut dacl: *mut ACL = std::ptr::null_mut();
+    let mut dacl_defaulted = BOOL::default();
+    // SAFETY: `sd` is valid for the duration of this function; out pointers are valid.
+    unsafe {
+        GetSecurityDescriptorDacl(
+            sd,
+            &raw mut dacl_present,
+            &raw mut dacl,
+            &raw mut dacl_defaulted,
+        )
+    }
+    .map_err(|e| std::io::Error::other(format!("reading SDDL DACL: {e}")))?;
+
+    let target = HSTRING::from(dir.as_os_str());
+    // SAFETY: `target`, `owner`, and `dacl` remain valid for the duration of the Win32 call.
+    let status = unsafe {
+        SetNamedSecurityInfoW(
+            &target,
+            SE_FILE_OBJECT,
+            OWNER_SECURITY_INFORMATION
+                | DACL_SECURITY_INFORMATION
+                | PROTECTED_DACL_SECURITY_INFORMATION,
+            Some(owner),
+            None,
+            Some(dacl),
+            None,
+        )
+    };
+    if status != ERROR_SUCCESS {
+        return Err(std::io::Error::new(
+            std::io::ErrorKind::PermissionDenied,
+            format!("securing {}: Win32 error {}", dir.display(), status.0),
+        ));
+    }
+    Ok(())
+}
+
+/// Copies `exe` into the admin-protected `stage` directory atomically so elevated processes never
+/// execute a user-writable `arke.exe` from `%LOCALAPPDATA%`.
+fn stage_admin_exe(exe: &Path, stage: &Path) -> std::io::Result<PathBuf> {
+    let bytes = std::fs::read(exe)?;
+    let dst = stage.join("arke.exe");
+    if !dialog_reg::same_bytes(&bytes, &dst) {
+        let tag = dialog_reg::unique_stage_stamp();
+        let tmp = stage.join(format!("arke.new.{tag}.exe"));
+        std::fs::write(&tmp, &bytes)?;
+        if dst.exists() {
+            let backup = stage.join(format!("arke.old.{tag}.exe"));
+            let _ = std::fs::rename(&dst, &backup);
+        }
+        if let Err(err) = std::fs::rename(&tmp, &dst) {
+            let _ = std::fs::remove_file(&tmp);
+            return Err(err);
+        }
+    }
+    // Sweep unlocked old exe copies left from previous upgrades.
+    if let Ok(entries) = std::fs::read_dir(stage) {
+        for entry in entries.flatten() {
+            let name = entry.file_name();
+            let text = name.to_string_lossy();
+            if (text.starts_with("arke.old.") || text.starts_with("arke.new."))
+                && text.ends_with(".exe")
+            {
+                let _ = std::fs::remove_file(entry.path());
+            }
+        }
+    }
+    Ok(dst)
+}
+
+/// Machine-wide staging directory (`%ProgramData%\Foldy\dialog`), readable by elevated apps and
+/// writable only by administrators.
 #[must_use]
 pub fn machine_stage_dir() -> PathBuf {
     let base = std::env::var_os("ProgramData")
         .map_or_else(|| PathBuf::from(r"C:\ProgramData"), PathBuf::from);
-    base.join("Arke").join("dialog")
+    base.join("Foldy").join("dialog")
 }
 
 /// Whether `HKLM\SOFTWARE\Classes\CLSID` currently points both file dialogs at Arke.
@@ -233,23 +361,46 @@ pub fn is_machine_enabled() -> bool {
     dialog_reg::is_enabled_in(&MachineRegistry, CLASSES)
 }
 
-/// Stages Arke's dialog DLL(s) into `%ProgramData%\Arke\dialog`, backs up existing `HKLM` values,
-/// and registers Arke under `HKLM`. Must be called from an elevated process.
+/// Whether the machine-wide (`HKLM`) dialog registration (64-bit or 32-bit WOW64) belongs to `exe`.
+#[must_use]
+pub fn handled_by_this_exe(exe: &Path) -> bool {
+    dialog_reg::handled_by_this_exe_in(&MachineRegistry, CLASSES, exe)
+        || dialog_reg::handled_by_this_exe_in(&MachineRegistry, CLASSES_WOW64, exe)
+}
+
+/// Stages Arke's dialog DLL(s) and an admin-protected copy of `arke.exe` into
+/// `%ProgramData%\Arke\dialog`, locks its DACL to Administrators/SYSTEM, backs up existing `HKLM`
+/// values, and registers Arke under `HKLM`. Must be called from an elevated process.
 pub fn register_machine(
     exe: &Path,
     embedded_x64: Option<&[u8]>,
     embedded_x86: Option<&[u8]>,
 ) -> std::io::Result<()> {
     let stage = machine_stage_dir();
+    if let Some(parent) = stage.parent() {
+        ensure_admin_only_dir(parent)?;
+    }
+    ensure_admin_only_dir(&stage)?;
+    // Remove any legacy executable sidecar so elevated apps never follow user-writable paths.
+    let _ = std::fs::remove_file(stage.join(SIDECAR_NAME));
+
     let backup_path = stage.join(BACKUP_FILE_NAME);
     let mut backup = load_backup(&backup_path);
     backup_prior_values(&MachineRegistry, CLASSES, &mut backup);
     backup_prior_values(&MachineRegistry, CLASSES_WOW64, &mut backup);
     save_backup(&backup_path, &backup)?;
 
+    // Copy `arke.exe` itself into the admin-protected staging folder so elevated processes only
+    // ever launch an admin-owned binary (prevents medium-to-high UAC privilege escalation).
+    let _ = stage_admin_exe(exe, &stage)?;
+    let _ = std::fs::write(
+        stage.join(SOURCE_SIDECAR_NAME),
+        format!("{}\n", exe.display()),
+    );
+
     let staged_x64 = match embedded_x64 {
-        Some(bytes) => dialog_reg::stage_bytes(bytes, exe, &stage)?,
-        None => dialog_reg::stage_dll(exe, &stage)?,
+        Some(bytes) => dialog_reg::stage_bytes_no_sidecar(bytes, &stage)?,
+        None => dialog_reg::stage_dll_no_sidecar(exe, &stage)?,
     };
     dialog_reg::enable_in(&MachineRegistry, &staged_x64, CLASSES).map_err(|err| {
         if err.to_string().contains("error 5") {
@@ -262,8 +413,8 @@ pub fn register_machine(
         }
     })?;
     if let Ok(staged_x86) = match embedded_x86 {
-        Some(bytes) => dialog_reg::stage_x86_bytes(bytes, exe, &stage),
-        None => dialog_reg::stage_x86_dll(exe, &stage),
+        Some(bytes) => dialog_reg::stage_x86_bytes_no_sidecar(bytes, &stage),
+        None => dialog_reg::stage_x86_dll_no_sidecar(exe, &stage),
     } {
         let _ = dialog_reg::enable_in(&MachineRegistry, &staged_x86, CLASSES_WOW64);
     }

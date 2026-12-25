@@ -14,11 +14,13 @@ use std::path::PathBuf;
 use std::sync::Arc;
 use std::time::Instant;
 
+use arke_ui::a11y::A11yExt as _;
+use arke_ui::assets::{Assets, Icon};
 use arke_ui::components::{Button, ButtonSize, ButtonVariant, Switch};
 use arke_ui::theme::{self, UiFont as _};
 use gpui::{
     AnyElement, App, AppContext, Bounds, ClickEvent, Context, ObjectFit, RenderImage, SharedString,
-    Window, WindowBounds, WindowOptions, div, img, prelude::*, px, size,
+    Window, WindowBounds, WindowOptions, div, img, prelude::*, px, size, svg,
 };
 use gpui_platform::application;
 use image::RgbaImage;
@@ -40,11 +42,22 @@ struct PreviewTestResult {
     meta: Vec<(String, String)>,
 }
 
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum SaveState {
+    Idle,
+    Saving,
+    SavingDirty,
+}
+
 struct CompanionApp {
     install_dir: Option<PathBuf>,
     installed: bool,
     io_busy: bool,
     config: PluginConfig,
+    /// Monotonic edit counter so an initial background load never overwrites user edits and
+    /// serialized saves always persist the latest config in order.
+    config_gen: u64,
+    save_state: SaveState,
     status_banner: Option<(String, bool)>,
     scroll: gpui::ScrollHandle,
     test_loading: bool,
@@ -54,17 +67,31 @@ struct CompanionApp {
 }
 
 impl CompanionApp {
-    fn new() -> Self {
+    fn new(cx: &mut Context<Self>) -> Self {
         let install_dir = plugin_install_dir();
-        let installed = install_dir.as_deref().is_some_and(is_installed_in);
-        let config = install_dir
-            .as_deref()
-            .map_or_else(PluginConfig::default, load_config_in);
+        if let Some(dir) = install_dir.clone() {
+            cx.spawn(async move |this, cx| {
+                let (installed, config) = cx
+                    .background_spawn(async move { (is_installed_in(&dir), load_config_in(&dir)) })
+                    .await;
+                let _ = this.update(cx, |this, cx| {
+                    this.installed = installed;
+                    // Never clobber toggles the user already changed while disk load ran.
+                    if this.config_gen == 0 {
+                        this.config = config;
+                    }
+                    cx.notify();
+                });
+            })
+            .detach();
+        }
         Self {
             install_dir,
-            installed,
+            installed: false,
             io_busy: false,
-            config,
+            config: PluginConfig::default(),
+            config_gen: 0,
+            save_state: SaveState::Idle,
             status_banner: None,
             scroll: gpui::ScrollHandle::new(),
             test_loading: false,
@@ -82,10 +109,18 @@ impl CompanionApp {
     }
 
     fn persist_config(&mut self, cx: &mut Context<Self>) {
+        self.config_gen = self.config_gen.wrapping_add(1);
         let Some(dir) = self.install_dir.clone() else {
             cx.notify();
             return;
         };
+        if self.save_state != SaveState::Idle {
+            // Coalesce rapid toggles: the active writer will flush the latest snapshot next.
+            self.save_state = SaveState::SavingDirty;
+            cx.notify();
+            return;
+        }
+        self.save_state = SaveState::Saving;
         let cfg = self.config.clone();
         let installed = self.installed;
         cx.notify();
@@ -94,11 +129,17 @@ impl CompanionApp {
                 .background_spawn(async move { save_config_in(&dir, &cfg) })
                 .await;
             let _ = this.update(cx, |this, cx| {
+                let dirty = this.save_state == SaveState::SavingDirty;
+                this.save_state = SaveState::Idle;
+                if dirty {
+                    this.persist_config(cx);
+                    return;
+                }
                 match res {
                     Ok(()) => {
                         if installed {
                             this.status_banner = Some((
-                                "Saved — Arke picks up changes live (no restart needed)."
+                                "Saved — Foldy picks up changes live (no restart needed)."
                                     .to_owned(),
                                 false,
                             ));
@@ -353,6 +394,7 @@ impl CompanionApp {
                         .variant(ButtonVariant::Primary)
                         .size(ButtonSize::Regular)
                         .disabled(self.io_busy)
+                        .key_stop()
                         .on_click(cx.listener(
                             |this, _: &ClickEvent, _, cx| {
                                 this.install_or_update(cx);
@@ -365,6 +407,7 @@ impl CompanionApp {
                                 .variant(ButtonVariant::DangerOutline)
                                 .size(ButtonSize::Regular)
                                 .disabled(self.io_busy)
+                                .key_stop()
                                 .on_click(cx.listener(|this, _: &ClickEvent, _, cx| {
                                     this.uninstall(cx);
                                 })),
@@ -386,6 +429,7 @@ impl CompanionApp {
                     ButtonVariant::Standard
                 })
                 .size(ButtonSize::Small)
+                .key_stop()
                 .on_click(cx.listener(move |this, _: &ClickEvent, _, cx| {
                     this.config.max_side = side;
                     this.persist_config(cx);
@@ -423,6 +467,7 @@ impl CompanionApp {
                             .child(
                                 Switch::new("sw-master", self.config.enabled)
                                     .label("Plugin active")
+                                    .key_stop()
                                     .on_toggle(move |on, _, cx| {
                                         entity.update(cx, |this, cx| {
                                             this.config.enabled = on;
@@ -446,6 +491,7 @@ impl CompanionApp {
                                 .child(
                                     Switch::new("sw-shell", self.config.allow_shell_fallback)
                                         .label("Windows Shell fallback")
+                                        .key_stop()
                                         .on_toggle(move |on, _, cx| {
                                             entity_shell.update(cx, |this, cx| {
                                                 this.config.allow_shell_fallback = on;
@@ -501,6 +547,7 @@ impl CompanionApp {
                         .child(
                             Switch::new(SharedString::from(format!("sw-{ext}")), on)
                                 .label(spec.label)
+                                .key_stop()
                                 .on_toggle(move |next, _, cx| {
                                     entity.update(cx, |this, cx| this.toggle_ext(ext, next, cx));
                                 }),
@@ -548,6 +595,7 @@ impl CompanionApp {
                                 )
                                 .variant(ButtonVariant::Subtle)
                                 .size(ButtonSize::Small)
+                                .key_stop()
                                 .on_click(cx.listener(
                                     move |this, _: &ClickEvent, _, cx| {
                                         this.set_group_enabled(group, !all_on, cx);
@@ -589,13 +637,23 @@ impl CompanionApp {
                 .into_any_element()
         } else if let Some(err) = &self.test_error {
             div()
+                .id("test-error")
+                .a11y_live(gpui::Role::Alert, err.clone())
                 .flex_1()
                 .flex()
                 .items_center()
                 .justify_center()
+                .gap(theme::s_8())
                 .p(theme::s_12())
                 .text_size(theme::fs_12())
                 .text_color(theme::danger())
+                .child(
+                    svg()
+                        .path(Icon::Warning.path())
+                        .size(theme::icon_sm())
+                        .flex_none()
+                        .text_color(theme::danger()),
+                )
                 .child(err.clone())
                 .into_any_element()
         } else if let Some(res) = &self.test_result {
@@ -652,6 +710,7 @@ impl CompanionApp {
                                 Button::new("test-prev", "Prev")
                                     .size(ButtonSize::Small)
                                     .disabled(cur_page == 0)
+                                    .key_stop()
                                     .on_click(cx.listener(move |this, _: &ClickEvent, _, cx| {
                                         this.run_test_preview(
                                             prev_path.clone(),
@@ -670,6 +729,7 @@ impl CompanionApp {
                                 Button::new("test-next", "Next")
                                     .size(ButtonSize::Small)
                                     .disabled(cur_page + 1 >= total_pages)
+                                    .key_stop()
                                     .on_click(cx.listener(move |this, _: &ClickEvent, _, cx| {
                                         this.run_test_preview(next_path.clone(), cur_page + 1, cx);
                                     })),
@@ -744,6 +804,7 @@ impl CompanionApp {
                         Button::new("btn-pick-test", "Test a file…")
                             .variant(ButtonVariant::Standard)
                             .size(ButtonSize::Small)
+                            .key_stop()
                             .on_click(cx.listener(|_, _: &ClickEvent, _, cx| {
                                 Self::pick_and_test_file(cx);
                             })),
@@ -767,8 +828,18 @@ impl Render for CompanionApp {
             .ui_font()
             .child(self.render_header(cx))
             .when_some(self.status_banner.as_ref(), |d, (msg, is_err)| {
+                let role = if *is_err {
+                    gpui::Role::Alert
+                } else {
+                    gpui::Role::Status
+                };
                 d.child(
                     div()
+                        .id("status-banner")
+                        .a11y_live(role, msg.clone())
+                        .flex()
+                        .items_center()
+                        .gap(theme::s_8())
                         .px(theme::s_12())
                         .py(theme::s_8())
                         .rounded(theme::r_8())
@@ -785,6 +856,15 @@ impl Render for CompanionApp {
                         })
                         .text_size(theme::fs_12())
                         .text_color(theme::text())
+                        .when(*is_err, |d| {
+                            d.child(
+                                svg()
+                                    .path(Icon::Warning.path())
+                                    .size(theme::icon_sm())
+                                    .flex_none()
+                                    .text_color(theme::danger()),
+                            )
+                        })
                         .child(msg.clone()),
                 )
             })
@@ -851,7 +931,7 @@ fn pick_design_file(patterns: &str) -> Option<PathBuf> {
 /// Launches the standalone dark-mode GPUI companion window.
 pub(crate) fn run() {
     theme::set_dark(true);
-    application().run(|cx: &mut App| {
+    application().with_assets(Assets).run(|cx: &mut App| {
         let bounds = Bounds::centered(None, size(px(900.0), px(700.0)), cx);
         let options = WindowOptions {
             window_bounds: Some(WindowBounds::Windowed(bounds)),
@@ -862,7 +942,7 @@ pub(crate) fn run() {
             }),
             ..Default::default()
         };
-        let _ = cx.open_window(options, |_window, cx| cx.new(|_| CompanionApp::new()));
+        let _ = cx.open_window(options, |_window, cx| cx.new(CompanionApp::new));
         cx.activate(true);
     });
 }

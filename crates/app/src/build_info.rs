@@ -10,10 +10,14 @@ pub(crate) const VERSION: &str = env!("ARKE_VERSION");
 pub(crate) const COMMIT: &str = env!("ARKE_COMMIT");
 /// GitHub repo with releases (`owner/name`); empty disables update checks
 pub(crate) const RELEASES_REPO: &str = env!("ARKE_RELEASES_REPO");
-/// Where Arke's source code is published (Settings › About › Source code).
-pub(crate) const SOURCE_URL: &str = "https://github.com/Koimsurai/Arke";
-/// Whose Arke is, in Settings › About; the same words in every language (NOTICE, section 7(b)).
+/// Distinct product name for published builds of this fork (TRADEMARK.md).
+pub(crate) const APP_NAME: &str = "Foldy";
+/// Where this modified version's source code is published (Settings › About › Source code).
+pub(crate) const SOURCE_URL: &str = "https://github.com/hoagio107/Arke";
+/// Upstream attribution kept intact in every language (NOTICE, section 7(b)).
 pub(crate) const COPYRIGHT: &str = "Copyright (C) 2026 Koimsurai";
+/// Prominent modified-version notice required by AGPL-3.0 §5 and NOTICE section 7(c).
+pub(crate) const MODIFIED_NOTICE: &str = "Foldy — Modified version of Arke by hoagio107 (2026)";
 /// Arke's own notice and license, first in Settings › About › Licenses.
 const NOTICE: &str = include_str!("../../../NOTICE");
 const LICENSE: &[u8] = include_bytes!(concat!(env!("OUT_DIR"), "/LICENSE.z"));

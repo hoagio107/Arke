@@ -355,6 +355,7 @@ impl PreviewPane {
                             .variant(crate::components::ButtonVariant::Subtle)
                             .size(crate::components::ButtonSize::Small)
                             .icon(crate::assets::Icon::Rename)
+                            .key_stop()
                             .on_click(cx.listener(move |_, _: &ClickEvent, _, cx| {
                                 cx.emit(PreviewEvent::OpenNoteDialog(path_for_note.clone()));
                             })),

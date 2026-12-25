@@ -44,10 +44,10 @@ use windows::core::PCWSTR;
 use crate::types::WindowRef;
 
 /// The installed copy's ID (the installer's shortcuts carry it too, `installer/arke.iss`).
-pub const INSTALLED: &str = "Koimsurai.Arke";
+pub const INSTALLED: &str = "hoagio107.Foldy";
 
-/// What a relaunch shows: Arke's name.
-const DISPLAY_NAME: &str = "Arke";
+/// What a relaunch shows: Foldy's name.
+const DISPLAY_NAME: &str = "Foldy";
 
 /// The window properties Arke sets, the ID first.
 const KEYS: [PROPERTYKEY; 4] = [
@@ -629,19 +629,19 @@ mod tests {
     #[test]
     fn the_installed_copy_has_the_installers_id() {
         assert_eq!(
-            for_exe(Path::new(r"C:\Program Files\Arke\arke.exe"), true),
-            "Koimsurai.Arke"
+            for_exe(Path::new(r"C:\Program Files\Foldy\arke.exe"), true),
+            "hoagio107.Foldy"
         );
     }
 
     #[test]
     fn another_copy_has_an_id_of_its_own_from_its_path() {
-        let portable = for_exe(Path::new(r"D:\Tools\Arke\arke.exe"), false);
-        assert!(portable.starts_with("Koimsurai.Arke."), "{portable}");
+        let portable = for_exe(Path::new(r"D:\Tools\Foldy\arke.exe"), false);
+        assert!(portable.starts_with("hoagio107.Foldy."), "{portable}");
         assert_ne!(portable, INSTALLED);
         assert_eq!(
             portable,
-            for_exe(Path::new(r"d:\tools\ARKE\Arke.exe"), false),
+            for_exe(Path::new(r"d:\tools\FOLDY\Arke.exe"), false),
             "the same exe however it is spelled"
         );
         assert_ne!(

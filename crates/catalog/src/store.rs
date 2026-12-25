@@ -7,9 +7,13 @@
 
 use std::collections::{BTreeMap, HashMap, HashSet};
 use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::{SystemTime, UNIX_EPOCH};
 
 use serde::{Deserialize, Serialize};
+
+/// Monotonic counter for atomic temp file names so rapid concurrent saves never collide.
+static ATOMIC_TMP_SEQ: AtomicU64 = AtomicU64::new(0);
 
 /// Current on-disk JSON schema version for `catalog.json`.
 pub const CATALOG_VERSION: u32 = 1;
@@ -313,7 +317,11 @@ pub(crate) fn write_atomic(path: &Path, bytes: &[u8]) -> std::io::Result<()> {
         .file_name()
         .and_then(|n| n.to_str())
         .unwrap_or("catalog");
-    let tmp = path.with_file_name(format!("{file_name}.tmp.{}.{stamp}", std::process::id()));
+    let seq = ATOMIC_TMP_SEQ.fetch_add(1, Ordering::Relaxed);
+    let tmp = path.with_file_name(format!(
+        "{file_name}.tmp.{}.{stamp}.{seq}",
+        std::process::id()
+    ));
     std::fs::write(&tmp, bytes)?;
     if let Err(err) = std::fs::rename(&tmp, path) {
         // On Windows, `rename` over an existing file can fail if a concurrent reader holds it;
@@ -842,6 +850,18 @@ impl CatalogData {
         } else {
             format!("{from_norm}{sep}")
         };
+        let from_clean = clean_display_path(from);
+        let from_comps: Vec<String> = from_clean
+            .components()
+            .map(|c| {
+                let s = c.as_os_str().to_string_lossy();
+                if cfg!(windows) {
+                    s.to_lowercase()
+                } else {
+                    s.into_owned()
+                }
+            })
+            .collect();
         let rewrite = |p: &Path| -> Option<PathBuf> {
             let norm = normalize_path(p);
             if norm == from_norm {
@@ -849,9 +869,24 @@ impl CatalogData {
             }
             if norm.starts_with(&prefix) {
                 let raw = clean_display_path(p);
-                let raw_str = raw.to_string_lossy();
-                let suffix = raw_str.get(prefix.len()..)?;
-                return Some(to_clean.join(suffix));
+                let mut comps = raw.components();
+                for expected in &from_comps {
+                    let comp = comps.next()?;
+                    let actual = comp.as_os_str().to_string_lossy();
+                    let matches = if cfg!(windows) {
+                        actual.to_lowercase() == *expected
+                    } else {
+                        actual == *expected
+                    };
+                    if !matches {
+                        return None;
+                    }
+                }
+                let mut rebuilt = to_clean.clone();
+                for rest in comps {
+                    rebuilt.push(rest.as_os_str());
+                }
+                return Some(rebuilt);
             }
             None
         };

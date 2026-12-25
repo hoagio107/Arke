@@ -78,7 +78,7 @@ impl OfflineView {
     ) -> Self {
         let focus = cx.focus_handle();
         let placeholder = t!("catalog.filter_placeholder").into_owned();
-        let search = cx.new(|cx| TextInput::new(placeholder, cx));
+        let search = cx.new(|cx| TextInput::new(placeholder, cx).key_stop());
         let mut subs = crate::redraw::follow(Stores::CATALOG | Stores::SETTINGS, cx);
         subs.push(
             cx.subscribe_in(&search, window, |this, _, event, window, cx| match event {
@@ -258,6 +258,7 @@ impl OfflineView {
                         IconButton::new("offline-up", Icon::ArrowUp, t!("nav.up"))
                             .size(IconButtonSize::Medium)
                             .disabled(!can_up)
+                            .key_stop()
                             .on_click(cx.listener(|this, _: &ClickEvent, _, cx| {
                                 this.go_up(cx);
                             })),
@@ -314,6 +315,7 @@ impl OfflineView {
                     .child(
                         IconButton::new("offline-close", Icon::Close, t!("window.close"))
                             .size(IconButtonSize::Medium)
+                            .key_stop()
                             .on_click(cx.listener(|_, _: &ClickEvent, _, cx| {
                                 cx.emit(OfflinePageEvent::Close);
                             })),
@@ -338,6 +340,7 @@ impl OfflineView {
         row_h: gpui::Pixels,
         cx: &mut Context<Self>,
     ) -> AnyElement {
+        use crate::a11y::A11yExt as _;
         let name = entry.name().to_owned();
         let kind = kind_for_name(&name, entry.is_dir);
         let sub = entry.parent_rel().to_owned();
@@ -350,6 +353,7 @@ impl OfflineView {
         let click_entry = entry.clone();
         div()
             .id(("off-row", ix))
+            .a11y(gpui::Role::ListItem, name.clone())
             .flex_none()
             .h(row_h)
             .flex()
@@ -403,6 +407,29 @@ impl OfflineView {
             })
             .into_any_element()
     }
+}
+
+fn render_offline_notice(notice: String) -> AnyElement {
+    use crate::a11y::A11yExt as _;
+    div()
+        .id("offline-notice")
+        .a11y_live(gpui::Role::Alert, notice.clone())
+        .flex_none()
+        .flex()
+        .items_center()
+        .gap(theme::s_8())
+        .px(theme::s_16())
+        .py(theme::s_8())
+        .bg(theme::danger_surface())
+        .text_size(theme::fs_12())
+        .text_color(theme::text())
+        .child(crate::assets::tinted(
+            Icon::Warning,
+            theme::icon_sm(),
+            theme::danger(),
+        ))
+        .child(notice)
+        .into_any_element()
 }
 
 impl Render for OfflineView {
@@ -492,16 +519,7 @@ impl Render for OfflineView {
                 )
             })
             .when_some(self.notice.clone(), |d, notice| {
-                d.child(
-                    div()
-                        .flex_none()
-                        .px(theme::s_16())
-                        .py(theme::s_8())
-                        .bg(theme::danger_surface())
-                        .text_size(theme::fs_12())
-                        .text_color(theme::text())
-                        .child(notice),
-                )
+                d.child(render_offline_notice(notice))
             })
             .child(body)
     }

@@ -30,7 +30,6 @@ static SHOW_ATTRIBUTES: AtomicBool = AtomicBool::new(false);
 static SHOW_LINK_TARGET: AtomicBool = AtomicBool::new(false);
 static SHOW_DIMENSIONS: AtomicBool = AtomicBool::new(false);
 static SHOW_DATE_TAKEN: AtomicBool = AtomicBool::new(false);
-static SHOW_DURATION: AtomicBool = AtomicBool::new(false);
 static SHOW_CLOUD_STATUS: AtomicBool = AtomicBool::new(false);
 static SHOW_LENGTH: AtomicBool = AtomicBool::new(false);
 static SHOW_BITRATE: AtomicBool = AtomicBool::new(false);
@@ -91,8 +90,6 @@ pub(crate) enum Col {
     Dimensions,
     /// EXIF capture date ("2026-12-14") for photos.
     DateTaken,
-    /// Audio/video duration ("3:07", "1:02:03").
-    Duration,
     /// Cloud sync status ("Online-only", "Available locally", "Syncing").
     CloudStatus,
     /// A video's or audio file's length ("3:07"), read from the file in the background.
@@ -113,7 +110,7 @@ impl Col {
     /// The columns only a zip has, after the others.
     pub(crate) const OF_ZIP: [Self; 2] = [Self::Packed, Self::Ratio];
 
-    pub(crate) const ALL: [Self; 17] = [
+    pub(crate) const ALL: [Self; 16] = [
         Self::Name,
         Self::Modified,
         Self::Created,
@@ -124,7 +121,6 @@ impl Col {
         Self::LinkTarget,
         Self::Dimensions,
         Self::DateTaken,
-        Self::Duration,
         Self::CloudStatus,
         Self::Length,
         Self::Bitrate,
@@ -135,7 +131,7 @@ impl Col {
 
     /// The columns after Name in their default order. Size comes last, where it has always been;
     /// the newer ones sit between Type and Size.
-    pub(crate) const MOVABLE: [Self; 13] = [
+    pub(crate) const MOVABLE: [Self; 12] = [
         Self::Modified,
         Self::Created,
         Self::Type,
@@ -144,7 +140,6 @@ impl Col {
         Self::LinkTarget,
         Self::Dimensions,
         Self::DateTaken,
-        Self::Duration,
         Self::CloudStatus,
         Self::Length,
         Self::Bitrate,
@@ -168,7 +163,6 @@ impl Col {
             Self::LinkTarget => "link_target",
             Self::Dimensions => "dimensions",
             Self::DateTaken => "date_taken",
-            Self::Duration => "duration",
             Self::CloudStatus => "cloud_status",
             Self::Length => "length",
             Self::Bitrate => "bitrate",
@@ -196,7 +190,6 @@ impl Col {
             Self::LinkTarget => t!("col.link_target"),
             Self::Dimensions => t!("col.dimensions"),
             Self::DateTaken => t!("col.date_taken"),
-            Self::Duration => t!("col.duration"),
             Self::CloudStatus => t!("col.cloud_status"),
             // The preview's "Length" row names it already.
             Self::Length => t!("preview.duration"),
@@ -225,7 +218,6 @@ impl Col {
             Self::Bitrate => S::Bitrate,
             Self::LinkTarget
             | Self::DateTaken
-            | Self::Duration
             | Self::CloudStatus
             | Self::Location
             | Self::Packed
@@ -246,7 +238,6 @@ impl Col {
             Self::LinkTarget => SHOW_LINK_TARGET.load(Ordering::Relaxed),
             Self::Dimensions => SHOW_DIMENSIONS.load(Ordering::Relaxed),
             Self::DateTaken => SHOW_DATE_TAKEN.load(Ordering::Relaxed),
-            Self::Duration => SHOW_DURATION.load(Ordering::Relaxed),
             Self::CloudStatus => SHOW_CLOUD_STATUS.load(Ordering::Relaxed),
             Self::Length => SHOW_LENGTH.load(Ordering::Relaxed),
             Self::Bitrate => SHOW_BITRATE.load(Ordering::Relaxed),
@@ -267,7 +258,6 @@ impl Col {
             Self::LinkTarget => settings.show_link_target,
             Self::Dimensions => settings.show_dimensions,
             Self::DateTaken => settings.show_date_taken,
-            Self::Duration => settings.show_duration,
             Self::CloudStatus => settings.show_cloud_status,
             Self::Length => settings.show_length,
             Self::Bitrate => settings.show_bitrate,
@@ -288,7 +278,6 @@ impl Col {
             Self::LinkTarget => &mut settings.show_link_target,
             Self::Dimensions => &mut settings.show_dimensions,
             Self::DateTaken => &mut settings.show_date_taken,
-            Self::Duration => &mut settings.show_duration,
             Self::CloudStatus => &mut settings.show_cloud_status,
             Self::Length => &mut settings.show_length,
             Self::Bitrate => &mut settings.show_bitrate,
@@ -310,7 +299,6 @@ impl Col {
             Self::Attributes => theme::col_attributes(),
             Self::LinkTarget => theme::col_link_target(),
             Self::Dimensions => theme::col_dimensions(),
-            Self::Duration => theme::scaled_px(88.),
             Self::CloudStatus => theme::scaled_px(120.),
             Self::Length => theme::col_length(),
             Self::Bitrate => theme::col_bitrate(),
@@ -742,7 +730,6 @@ pub(crate) fn apply(settings: &Settings, cx: &mut App) {
         (&SHOW_LINK_TARGET, settings.show_link_target),
         (&SHOW_DIMENSIONS, settings.show_dimensions),
         (&SHOW_DATE_TAKEN, settings.show_date_taken),
-        (&SHOW_DURATION, settings.show_duration),
         (&SHOW_CLOUD_STATUS, settings.show_cloud_status),
         (&SHOW_LENGTH, settings.show_length),
         (&SHOW_BITRATE, settings.show_bitrate),
@@ -888,7 +875,6 @@ mod tests {
                 Col::LinkTarget,
                 Col::Dimensions,
                 Col::DateTaken,
-                Col::Duration,
                 Col::CloudStatus,
                 Col::Length,
                 Col::Bitrate,

@@ -440,9 +440,6 @@ impl Sidebar {
                 .map(|(ix, row)| self.sections_flip.row(section_of(ix), row))
                 .collect();
         }
-        if !self.props.picker_mode {
-            items.extend(self.render_catalog_sections(cx));
-        }
         items
     }
 
@@ -592,12 +589,21 @@ impl Sidebar {
         ));
         // This PC sets it again where it is drawn.
         self.here_row.set(None);
-        let items = self.place_rows(&runs.above, false, current.as_deref(), &places, cx);
+        let mut items = self.place_rows(&runs.above, false, current.as_deref(), &places, cx);
         // The tabs come first: the line is under them and sets their height, not the places'. It
         // sets the sections apart from them, so the first has no rule of its own (#2267).
         let lead = Self::tabs_lead(cx);
         self.keys.enter(Part::Below);
-        let below_items = self.place_rows(&runs.below, !lead, current.as_deref(), &places, cx);
+        let mut below_items = self.place_rows(&runs.below, !lead, current.as_deref(), &places, cx);
+        if !self.props.picker_mode {
+            let catalog = self.render_catalog_sections(cx);
+            if runs.above_drawn {
+                items.extend(catalog);
+            } else if runs.below_drawn || !horizontal {
+                below_items.extend(catalog);
+            }
+        }
+        let show_below = runs.below_drawn || !below_items.is_empty();
         self.keys.enter(Part::Foot);
         let foot = if self.props.picker_mode {
             Vec::new()
@@ -712,7 +718,7 @@ impl Sidebar {
         }
         // Too little room for two tabs: one card for them all (#318), with their count by the
         // heading.
-        let stacked = self.tabs_stacked(runs.below_drawn);
+        let stacked = self.tabs_stacked(show_below);
         let sidebar = sidebar
             .when(runs.above_drawn, |d| d.child(self.render_places_split(cx)))
             .child(self.tabs_heading(stacked.then_some(self.props.tabs.rows.len()), cx));
@@ -804,7 +810,7 @@ impl Sidebar {
                 // its least height to the places (it only grows once they have all of theirs).
                 // The same while the tabs scroll (#1631): a tab let go over the last one lands
                 // last, and the gaps between rows take drops too.
-                .when(!runs.below_drawn, |d| {
+                .when(!show_below, |d| {
                     let room = self.props.tabs.layout.borrow().list_room();
                     let least = if stacked {
                         px(0.)
@@ -815,7 +821,7 @@ impl Sidebar {
                 })
                 .on_drop(self.on_window(Workspace::drop_tab_at_end)),
         );
-        if !runs.below_drawn {
+        if !show_below {
             return sidebar.children(foot);
         }
         // With the tabs first, the line that sets their height is under them (#1866).

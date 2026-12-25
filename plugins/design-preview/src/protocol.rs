@@ -12,8 +12,8 @@ static ATOMIC_TMP_SEQ: AtomicU64 = AtomicU64::new(0);
 pub(crate) const MANIFEST_SCHEMA: u32 = 1;
 /// Stable plugin identifier used as the folder name under `%APPDATA%\Arke\plugins\`.
 pub(crate) const PLUGIN_ID: &str = "design-preview";
-/// Human-readable plugin name displayed in Arke Settings and preview details.
-pub(crate) const PLUGIN_NAME: &str = "Arke Design Preview";
+/// Human-readable plugin name displayed in Foldy Settings and preview details.
+pub(crate) const PLUGIN_NAME: &str = "Foldy Design Preview";
 /// Executable filename stored inside `%APPDATA%\Arke\plugins\design-preview\`.
 #[cfg(windows)]
 pub(crate) const INSTALLED_EXE_NAME: &str = "arke-design-preview.exe";

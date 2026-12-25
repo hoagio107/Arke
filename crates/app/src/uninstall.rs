@@ -161,7 +161,7 @@ impl Machine {
 }
 
 /// The installer's entry in Settings > Apps (`AppId` in `installer/arke.iss`).
-const SETUP_UNINSTALL_KEY: &str = r"Software\Microsoft\Windows\CurrentVersion\Uninstall\{3593FF9D-559F-4CAF-98F5-21A310C846D4}_is1";
+const SETUP_UNINSTALL_KEY: &str = r"Software\Microsoft\Windows\CurrentVersion\Uninstall\{7B4E9C2A-8D13-4F62-A9E4-51C0D2F83B19}_is1";
 
 /// Other copies of Arke this user has: installed by the installer (for this user or for all
 /// users), by winget or by Scoop, in the usual per-user folder, or running now in this session
@@ -178,15 +178,15 @@ pub(crate) fn other_copies(exe: &Path) -> Vec<PathBuf> {
         .map(|dir| PathBuf::from(dir).join("arke.exe"))
         .collect();
     if let Some(local) = env("LOCALAPPDATA") {
-        candidates.push(local.join(r"Programs\Arke\arke.exe"));
-        // winget's portable install: Packages\Koimsurai.Arke_<source>\arke.exe
+        candidates.push(local.join(r"Programs\Foldy\arke.exe"));
+        // winget's portable install: Packages\hoagio107.Foldy_<source>\arke.exe
         if let Ok(dirs) = std::fs::read_dir(local.join(r"Microsoft\WinGet\Packages")) {
             candidates.extend(
                 dirs.flatten()
                     .filter(|d| {
                         d.file_name()
                             .to_string_lossy()
-                            .starts_with("Koimsurai.Arke_")
+                            .starts_with("hoagio107.Foldy_")
                     })
                     .map(|d| d.path().join("arke.exe")),
             );
@@ -267,6 +267,62 @@ fn running_copies() -> Vec<PathBuf> {
         .collect()
 }
 
+/// Terminates any standalone preview plugin processes (such as an open `arke-design-preview.exe`
+/// GUI) executing from inside `settings_folder\plugins` so removing the settings folder succeeds.
+fn stop_plugin_processes(settings_folder: &Path) {
+    use windows::Win32::System::ProcessStatus::EnumProcesses;
+    use windows::Win32::System::RemoteDesktop::ProcessIdToSessionId;
+    use windows::Win32::System::Threading::{
+        OpenProcess, PROCESS_SYNCHRONIZE, PROCESS_TERMINATE, TerminateProcess, WaitForSingleObject,
+    };
+    use windows::core::Owned;
+
+    let plugins_dir = settings_folder.join("plugins");
+    if !plugins_dir.is_dir() {
+        return;
+    }
+    let plugins_root = std::fs::canonicalize(&plugins_dir).unwrap_or(plugins_dir);
+    let mut pids = vec![0u32; 4096];
+    let mut used = 0u32;
+    let bytes = u32::try_from(pids.len() * 4).unwrap_or(u32::MAX);
+    // SAFETY: `pids` is writable for `bytes` bytes; `used` is a valid out pointer.
+    if unsafe { EnumProcesses(pids.as_mut_ptr(), bytes, &raw mut used) }.is_err() {
+        return;
+    }
+    pids.truncate(used as usize / 4);
+    let session = |pid: u32| {
+        let mut id = 0u32;
+        // SAFETY: valid out pointer.
+        unsafe { ProcessIdToSessionId(pid, &raw mut id) }
+            .is_ok()
+            .then_some(id)
+    };
+    let mine = session(std::process::id());
+    for pid in pids {
+        if pid == 0 || pid == std::process::id() || session(pid) != mine {
+            continue;
+        }
+        let Some(exe) = crate::instance::process_exe(pid) else {
+            continue;
+        };
+        let exe_canon = std::fs::canonicalize(&exe).unwrap_or(exe);
+        if !arke_core::path::is_within(&exe_canon, &plugins_root) {
+            continue;
+        }
+        // SAFETY: opens the verified plugin process with terminate+wait rights; closed by `Owned`.
+        let Ok(raw) = (unsafe { OpenProcess(PROCESS_TERMINATE | PROCESS_SYNCHRONIZE, false, pid) })
+        else {
+            continue;
+        };
+        // SAFETY: `raw` is a newly opened process handle owned solely by `proc`.
+        let proc = unsafe { Owned::new(raw) };
+        // SAFETY: `proc` is a valid handle opened with `PROCESS_TERMINATE`.
+        let _ = unsafe { TerminateProcess(*proc, 0) };
+        // SAFETY: `proc` is a valid handle opened with `PROCESS_SYNCHRONIZE`.
+        let _ = unsafe { WaitForSingleObject(*proc, 2000) };
+    }
+}
+
 /// Which shortcut a step deletes.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum Shortcut {
@@ -310,7 +366,7 @@ pub(crate) fn plan(m: &Machine, keep_settings: bool) -> Vec<Step> {
     if let Some(other) = m.others.first() {
         return plan_with_other_copy(m, other);
     }
-    let arke = |base: &PathBuf| base.join("Arke");
+    let arke = |base: &PathBuf| base.join(crate::paths::APP_DIR);
     let mut steps = vec![Step::QuitArke];
     if m.service {
         steps.push(Step::RemoveService);
@@ -368,7 +424,7 @@ fn plan_with_other_copy(m: &Machine, other: &Path) -> Vec<Step> {
             settings: m
                 .appdata
                 .as_ref()
-                .map(|a| a.join("Arke").join("settings.json")),
+                .map(|a| a.join(crate::paths::APP_DIR).join("settings.json")),
             folders: m.ours.folder_handler,
             dialogs: m.ours.dialog_proxy,
         });
@@ -411,7 +467,7 @@ pub(crate) fn check_folder(folder: &Path) -> Result<(), Refused> {
     let named_arke = folder
         .file_name()
         .and_then(|n| n.to_str())
-        .is_some_and(|n| n.eq_ignore_ascii_case("Arke"));
+        .is_some_and(|n| n.eq_ignore_ascii_case(crate::paths::APP_DIR));
     let base = folder.parent().ok_or_else(refuse)?;
     let base_is_root = base.parent().is_none();
     let base_holds_profiles = base
@@ -630,10 +686,13 @@ fn run_step(step: &Step, exe: &Path) -> Outcome {
                 if let Err(err) = crate::platform::dialog::restore_default() {
                     return Outcome::Failed(err.to_string());
                 }
-                // If machine-wide HKLM dialog interception was turned on, restore Windows' built-in
-                // comdlg32.dll entries via UAC and remove `%ProgramData%\Arke\dialog`.
+                // If machine-wide HKLM dialog interception belongs to this copy (or no other copy
+                // remains), restore Windows' built-in comdlg32.dll entries via UAC and remove
+                // `%ProgramData%\Arke\dialog`.
                 if std::env::var_os("ARKE_UNINSTALL_SANDBOX").is_none()
                     && crate::platform::dialog::is_machine_enabled()
+                    && (crate::platform::windows::dialog_machine::handled_by_this_exe(exe)
+                        || other_copies(exe).is_empty())
                     && let Err(err) = crate::platform::dialog::launch_elevated_machine_toggle(false)
                 {
                     return Outcome::Failed(err.to_string());
@@ -665,8 +724,10 @@ fn run_step(step: &Step, exe: &Path) -> Outcome {
         }
         Step::DeleteData(folder) => delete_folder(folder),
         Step::DeleteSettings(folder) => {
-            // Stop any running preview plugin workers before removing `%APPDATA%\Arke\plugins`.
+            // Stop any running preview plugin workers or standalone companion GUIs under
+            // `%APPDATA%\...\plugins` before removing the settings folder.
             crate::explorer::preview_plugins::shutdown_all_workers();
+            stop_plugin_processes(folder);
             delete_folder(folder)
         }
         Step::KeepSettings(_) | Step::KeepExe(_) | Step::LeaveToSetup | Step::KeepShared(_) => {
@@ -931,19 +992,19 @@ mod tests {
                 Step::DeleteShortcut(
                     Shortcut::StartMenu,
                     PathBuf::from(
-                        r"C:\Users\me\AppData\Roaming\Microsoft\Windows\Start Menu\Programs\Arke.lnk"
+                        r"C:\Users\me\AppData\Roaming\Microsoft\Windows\Start Menu\Programs\Foldy.lnk"
                     )
                 ),
                 Step::DeleteShortcut(
                     Shortcut::Startup,
                     PathBuf::from(
-                        r"C:\Users\me\AppData\Roaming\Microsoft\Windows\Start Menu\Programs\Startup\Arke.lnk"
+                        r"C:\Users\me\AppData\Roaming\Microsoft\Windows\Start Menu\Programs\Startup\Foldy.lnk"
                     )
                 ),
                 Step::ForgetPasswords,
                 Step::ClearJumpList,
-                Step::DeleteData(PathBuf::from(r"C:\Users\me\AppData\Local\Arke")),
-                Step::DeleteSettings(PathBuf::from(r"C:\Users\me\AppData\Roaming\Arke")),
+                Step::DeleteData(PathBuf::from(r"C:\Users\me\AppData\Local\Foldy")),
+                Step::DeleteSettings(PathBuf::from(r"C:\Users\me\AppData\Roaming\Foldy")),
                 Step::DeleteExe(PathBuf::from(r"C:\Users\me\AppData\Tools\arke.exe")),
             ]
         );
@@ -954,7 +1015,7 @@ mod tests {
     #[test]
     fn another_copy_keeps_what_is_shared() {
         let root = Path::new(r"C:\Users\me\AppData");
-        let other = PathBuf::from(r"C:\Users\me\AppData\Local\Programs\Arke\arke.exe");
+        let other = PathBuf::from(r"C:\Users\me\AppData\Local\Programs\Foldy\arke.exe");
         let mut m = machine(root);
         m.service = true;
         m.others = vec![other.clone()];
@@ -967,7 +1028,7 @@ mod tests {
                     Step::KeepShared(other.clone()),
                     Step::RestoreFolderHandler {
                         settings: Some(PathBuf::from(
-                            r"C:\Users\me\AppData\Roaming\Arke\settings.json"
+                            r"C:\Users\me\AppData\Roaming\Foldy\settings.json"
                         )),
                         folders: true,
                         dialogs: true,
@@ -975,13 +1036,13 @@ mod tests {
                     Step::DeleteShortcut(
                         Shortcut::StartMenu,
                         PathBuf::from(
-                            r"C:\Users\me\AppData\Roaming\Microsoft\Windows\Start Menu\Programs\Arke.lnk"
+                            r"C:\Users\me\AppData\Roaming\Microsoft\Windows\Start Menu\Programs\Foldy.lnk"
                         )
                     ),
                     Step::DeleteShortcut(
                         Shortcut::Startup,
                         PathBuf::from(
-                            r"C:\Users\me\AppData\Roaming\Microsoft\Windows\Start Menu\Programs\Startup\Arke.lnk"
+                            r"C:\Users\me\AppData\Roaming\Microsoft\Windows\Start Menu\Programs\Startup\Foldy.lnk"
                         )
                     ),
                     Step::DeleteExe(PathBuf::from(r"C:\Users\me\AppData\Tools\arke.exe")),
@@ -1004,7 +1065,7 @@ mod tests {
                 Step::KeepShared(other.clone()),
                 Step::RestoreFolderHandler {
                     settings: Some(PathBuf::from(
-                        r"C:\Users\me\AppData\Roaming\Arke\settings.json"
+                        r"C:\Users\me\AppData\Roaming\Foldy\settings.json"
                     )),
                     folders: false,
                     dialogs: true,
@@ -1069,7 +1130,7 @@ mod tests {
                 .any(|s| matches!(s, Step::DeleteShortcut(Shortcut::StartMenu, _))),
             "the installer's shortcut goes with its uninstaller"
         );
-        assert!(steps.contains(&Step::DeleteSettings(root.join("Roaming").join("Arke"))));
+        assert!(steps.contains(&Step::DeleteSettings(root.join("Roaming").join("Foldy"))));
         assert!(
             steps
                 .iter()
@@ -1090,13 +1151,13 @@ mod tests {
         );
         assert!(steps.contains(&Step::RestoreFolderHandler {
             settings: Some(PathBuf::from(
-                r"C:\Users\me\AppData\Roaming\Arke\settings.json"
+                r"C:\Users\me\AppData\Roaming\Foldy\settings.json"
             )),
             folders: true,
             dialogs: true,
         }));
         assert!(steps.contains(&Step::KeepSettings(PathBuf::from(
-            r"C:\Users\me\AppData\Roaming\Arke"
+            r"C:\Users\me\AppData\Roaming\Foldy"
         ))));
         assert!(
             !steps.iter().any(|s| matches!(s, Step::DeleteSettings(_))),
@@ -1105,7 +1166,7 @@ mod tests {
         // Passwords go even when settings stay.
         assert!(steps.contains(&Step::ForgetPasswords));
         assert_eq!(steps.last(), Some(&Step::KeepExe(PackageManager::Scoop)));
-        // winget's portable folder too; a plain folder is Arke's to delete.
+        // winget's portable folder too; a plain folder is Foldy's to delete.
         let winget = PathBuf::from(
             r"C:\Users\me\AppData\Local\Microsoft\WinGet\Packages\Koimsurai.Arke_x\arke.exe",
         );
@@ -1114,7 +1175,7 @@ mod tests {
             plan(&m, false).last(),
             Some(&Step::KeepExe(PackageManager::Winget))
         );
-        m.exe = PathBuf::from(r"D:\Apps\Arke\arke.exe");
+        m.exe = PathBuf::from(r"D:\Apps\Foldy\arke.exe");
         m.manager = crate::update::package_manager_for(&m.exe, &[]);
         assert_eq!(
             plan(&m, false).last(),
@@ -1136,23 +1197,24 @@ mod tests {
                 .any(|s| matches!(s, Step::DeleteShortcut(..) | Step::DeleteSettings(_)))
         );
         assert!(steps.contains(&Step::DeleteData(PathBuf::from(
-            r"C:\Temp\arke-test\Local\Arke"
+            r"C:\Temp\arke-test\Local\Foldy"
         ))));
     }
 
     #[test]
     fn refuses_folders_that_are_not_arkes_own() {
-        assert!(check_folder(Path::new(r"C:\Users\me\AppData\Roaming\Arke")).is_ok());
-        assert!(check_folder(Path::new(r"C:\Users\me\AppData\Local\arke")).is_ok());
+        assert!(check_folder(Path::new(r"C:\Users\me\AppData\Roaming\Foldy")).is_ok());
+        assert!(check_folder(Path::new(r"C:\Users\me\AppData\Local\foldy")).is_ok());
         for bad in [
-            r"C:\Arke",
+            r"C:\Foldy",
             r"C:\",
             r"C:\Users\me\AppData\Roaming",
-            r"C:\Users\Arke",
-            r"Arke",
-            r"AppData\Arke",
-            r"C:\Users\me\AppData\Roaming\Arke\..",
-            r"C:\Users\me\AppData\Roaming\Arkey",
+            r"C:\Users\Foldy",
+            r"Foldy",
+            r"AppData\Foldy",
+            r"C:\Users\me\AppData\Roaming\Foldy\..",
+            r"C:\Users\me\AppData\Roaming\Foldyx",
+            r"C:\Users\me\AppData\Roaming\Arke",
         ] {
             assert!(check_folder(Path::new(bad)).is_err(), "{bad}");
         }
@@ -1163,7 +1225,7 @@ mod tests {
         let tmp_dir = tempfile::tempdir().unwrap();
         let root = tmp_dir.path().to_path_buf();
         let roaming = root.join("Roaming");
-        let arke = roaming.join("Arke");
+        let arke = roaming.join("Foldy");
         std::fs::create_dir_all(arke.join("sub")).unwrap();
         std::fs::write(arke.join("settings.json"), b"{}").unwrap();
         std::fs::write(arke.join("sub").join("x.json"), b"{}").unwrap();

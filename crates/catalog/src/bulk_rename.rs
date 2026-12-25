@@ -607,9 +607,14 @@ mod tests {
 
     #[test]
     fn find_replace_and_tokens_preserve_extension() {
+        let dir = if cfg!(windows) {
+            r"C:\Photos"
+        } else {
+            "/Photos"
+        };
         let items = vec![
-            item(r"C:\Photos", "IMG_001.jpg", false),
-            item(r"C:\Photos", "IMG_002.jpg", false),
+            item(dir, "IMG_001.jpg", false),
+            item(dir, "IMG_002.jpg", false),
         ];
         let siblings: HashSet<String> = items.iter().map(|i| i.original.clone()).collect();
         let rules = RenameRules {
@@ -628,7 +633,8 @@ mod tests {
 
     #[test]
     fn wildcard_capture_groups_rearrange_parts() {
-        let items = vec![item(r"C:\Docs", "2026-Report-Final.pdf", false)];
+        let dir = if cfg!(windows) { r"C:\Docs" } else { "/Docs" };
+        let items = vec![item(dir, "2026-Report-Final.pdf", false)];
         let siblings: HashSet<String> = items.iter().map(|i| i.original.clone()).collect();
         let rules = RenameRules {
             find: "*-*-*".to_owned(),

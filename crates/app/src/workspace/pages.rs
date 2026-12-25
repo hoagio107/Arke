@@ -732,18 +732,19 @@ impl Workspace {
                     || self.welcome_open()
                     || self.catalog_open()
                     || self.dedup_open()
+                    || self.disk_usage_open()
                     || self.offline_open()
                     || self.network_open()
             })
             .map(|(title, _)| title);
         if let Some(page) = page {
-            return format!("{page} - Arke");
+            return format!("{page} - {}", crate::build_info::APP_NAME);
         }
         let explorer = view.read(cx);
         if explorer.display_path().is_some() || explorer.shows_shelf() {
-            format!("{} - Arke", explorer.tab_title())
+            format!("{} - {}", explorer.tab_title(), crate::build_info::APP_NAME)
         } else {
-            "Arke".into()
+            crate::build_info::APP_NAME.into()
         }
     }
 

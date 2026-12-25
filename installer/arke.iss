@@ -62,18 +62,18 @@
 #endif
 
 [Setup]
-AppId={{3593FF9D-559F-4CAF-98F5-21A310C846D4}
-AppName=Arke
+AppId={{7B4E9C2A-8D13-4F62-A9E4-51C0D2F83B19}
+AppName=Foldy
 AppVersion={#AppVersion}
-AppVerName=Arke {#AppVersion}
-AppPublisher=Arke contributors
-AppPublisherURL=https://github.com/Koimsurai/Arke
-AppSupportURL=https://github.com/Koimsurai/Arke/issues
-AppUpdatesURL=https://github.com/Koimsurai/Arke/releases
+AppVerName=Foldy {#AppVersion}
+AppPublisher=hoagio107
+AppPublisherURL=https://github.com/hoagio107/Arke
+AppSupportURL=https://github.com/hoagio107/Arke/issues
+AppUpdatesURL=https://github.com/hoagio107/Arke/releases
 VersionInfoVersion={#Copy(AppVersion, 1, Pos("-", AppVersion + "-") - 1)}
-VersionInfoProductName=Arke
-VersionInfoDescription=Arke setup
-DefaultDirName={autopf}\Arke
+VersionInfoProductName=Foldy
+VersionInfoDescription=Foldy setup
+DefaultDirName={autopf}\Foldy
 DisableProgramGroupPage=yes
 DisableReadyPage=yes
 PrivilegesRequired=lowest
@@ -84,7 +84,7 @@ MinVersion=10.0.17763
 OutputBaseFilename=arke-{#AppVersion}{#ArchSuffix}-setup
 SetupIconFile=..\crates\app\assets\brand\arke.ico
 UninstallDisplayIcon={app}\arke.exe
-UninstallDisplayName=Arke
+UninstallDisplayName=Foldy
 WizardStyle=modern {#WizardMode}
 WizardSizePercent=100
 WizardImageFile=wizard-100.bmp,wizard-125.bmp,wizard-150.bmp,wizard-175.bmp,wizard-200.bmp
@@ -356,8 +356,8 @@ Type: files; Name: "{app}\arke.exe.kept*"
 ; these, Arke shares the taskbar button of its windows (#589).
 ; An update makes none (`Updating`): one the user deleted stays deleted, one they moved stays where
 ; it is, and one that is there isn't touched (it points at the same arke.exe).
-Name: "{autoprograms}\Arke"; Filename: "{app}\arke.exe"; AppUserModelID: "Koimsurai.Arke"; Check: IsFirstInstall
-Name: "{autodesktop}\Arke"; Filename: "{app}\arke.exe"; AppUserModelID: "Koimsurai.Arke"; Tasks: desktopicon; Check: IsFirstInstall
+Name: "{autoprograms}\Foldy"; Filename: "{app}\arke.exe"; AppUserModelID: "hoagio107.Foldy"; Check: IsFirstInstall
+Name: "{autodesktop}\Foldy"; Filename: "{app}\arke.exe"; AppUserModelID: "hoagio107.Foldy"; Tasks: desktopicon; Check: IsFirstInstall
 
 [Registry]
 ; All users only (#451): "Open folders in Arke" points folders at Arke's COM class from HKCU, but a
@@ -373,7 +373,7 @@ Root: HKLM; Subkey: "Software\Classes\AppID\{{8F3B6C21-4E7A-4D2B-9C5E-A1D04F7E33
 [Run]
 ; Each Arke started here says so (`--from-setup`, and 0 in `--after-update 0`): it starts itself
 ; again through the desktop shell, or the programs it opens stay tied to Setup (#414).
-Filename: "{app}\arke.exe"; Parameters: "--from-setup"; Description: "{cm:LaunchProgram,Arke}"; Flags: nowait postinstall skipifsilent runasoriginaluser
+Filename: "{app}\arke.exe"; Parameters: "--from-setup"; Description: "{cm:LaunchProgram,Foldy}"; Flags: nowait postinstall skipifsilent runasoriginaluser
 ; After an update Arke reopens the tabs that were open (`--after-update`; 0: the old process is
 ; already gone, there is nothing to wait for).
 Filename: "{app}\arke.exe"; Parameters: "--after-update 0"; Check: LaunchAfterUpdate; Flags: nowait runasoriginaluser
@@ -382,7 +382,7 @@ Filename: "{app}\arke.exe"; Parameters: "--from-setup --background"; Check: Laun
 
 [Code]
 const
-  UninstallKey = 'Software\Microsoft\Windows\CurrentVersion\Uninstall\{3593FF9D-559F-4CAF-98F5-21A310C846D4}_is1';
+  UninstallKey = 'Software\Microsoft\Windows\CurrentVersion\Uninstall\{7B4E9C2A-8D13-4F62-A9E4-51C0D2F83B19}_is1';
   { Setup's exit code when the old version is back although the files went in. }
   ExitPutBack = 100;
 

@@ -384,6 +384,7 @@ fn catalog_item_row(
 ) -> AnyElement {
     div()
         .id(id)
+        .a11y_button(label.clone())
         .group(grp.clone())
         .flex_none()
         .flex()

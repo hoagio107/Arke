@@ -581,7 +581,7 @@ fn spawn_worker(entry: &PluginEntry) -> std::io::Result<WorkerProcess> {
         let _ = child.kill();
         return Err(std::io::Error::other("no pipes to preview plugin"));
     };
-    let (tx, replies) = flume::unbounded::<RenderResponse>();
+    let (tx, replies) = flume::bounded::<RenderResponse>(32);
     let plugin_id = entry.manifest.id.clone();
     let name = format!("plugin-read-{plugin_id}");
     std::thread::Builder::new().name(name).spawn(move || {

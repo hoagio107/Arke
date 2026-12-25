@@ -18,12 +18,26 @@
 //! unlocked for updates and rebuilds; if an existing staged DLL is currently loaded by another app,
 //! it is renamed out of the way (Windows permits renaming a loaded DLL) and cleaned up later.
 
+use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 use std::sync::OnceLock;
+use std::sync::atomic::{AtomicU64, Ordering};
 
 use arke_core::folder_handler::{Error as RegError, RegValue, Registry};
+use serde::{Deserialize, Serialize};
 
 use super::registry::UserRegistry;
+
+/// Monotonic counter for unique staging temp filenames so concurrent calls never collide.
+static TMP_SEQ: AtomicU64 = AtomicU64::new(0);
+
+/// Backup file under `%LOCALAPPDATA%\Arke\dialog\` storing any pre-existing third-party HKCU
+/// file-dialog COM handler so disabling Arke restores it cleanly with its original value & type.
+const HKCU_BACKUP_FILE: &str = "hkcu-backup.json";
+
+/// Metadata-only sidecar recording which `arke.exe` registered an HKLM staging directory.
+/// Never executed by `arke_dialog.dll` (used only by uninstall ownership checks).
+pub(crate) const SOURCE_SIDECAR_NAME: &str = "arke-source.txt";
 
 /// Standard per-user COM classes root under `HKEY_CURRENT_USER`.
 pub const CLASSES: &str = arke_core::folder_handler::CLASSES;
@@ -96,13 +110,103 @@ fn is_ours(path: &str) -> bool {
         .is_some_and(|n| n.eq_ignore_ascii_case(DLL_NAME) || n.eq_ignore_ascii_case(DLL_NAME_X86))
 }
 
-/// Registers both `FileOpenDialog` and `FileSaveDialog` under `classes_root` in `reg`.
-pub fn enable_in(reg: &dyn Registry, dll: &Path, classes_root: &str) -> std::io::Result<()> {
+#[derive(Clone, Debug, Default, Serialize, Deserialize)]
+struct SavedHkcuEntry {
+    default_kind: u32,
+    default_data: Vec<u8>,
+    threading_model: Option<(u32, Vec<u8>)>,
+}
+
+#[derive(Clone, Debug, Default, Serialize, Deserialize)]
+struct HkcuBackup {
+    entries: BTreeMap<String, SavedHkcuEntry>,
+}
+
+fn decode_reg_text(val: &RegValue) -> Option<String> {
+    if (val.kind != 1 && val.kind != 2) || !val.data.len().is_multiple_of(2) {
+        return None;
+    }
+    let units: Vec<u16> = val
+        .data
+        .as_chunks::<2>()
+        .0
+        .iter()
+        .map(|&c| u16::from_le_bytes(c))
+        .collect();
+    let end = units.iter().position(|&u| u == 0).unwrap_or(units.len());
+    String::from_utf16(&units[..end]).ok()
+}
+
+fn load_hkcu_backup(path: &Path) -> HkcuBackup {
+    std::fs::read_to_string(path)
+        .ok()
+        .and_then(|s| serde_json::from_str(&s).ok())
+        .unwrap_or_default()
+}
+
+fn save_hkcu_backup(path: &Path, backup: &HkcuBackup) {
+    if backup.entries.is_empty() {
+        let _ = std::fs::remove_file(path);
+        return;
+    }
+    if let Some(parent) = path.parent() {
+        let _ = std::fs::create_dir_all(parent);
+    }
+    if let Ok(json) = serde_json::to_string_pretty(backup) {
+        let _ = std::fs::write(path, json);
+    }
+}
+
+fn hkcu_backup_path() -> Option<PathBuf> {
+    stage_dir().map(|d| d.join(HKCU_BACKUP_FILE))
+}
+
+/// Registers both `FileOpenDialog` and `FileSaveDialog` under `classes_root` in `reg`, backing up
+/// any pre-existing third-party value (with exact registry type & `ThreadingModel`) to `backup_path`.
+pub fn enable_with_backup_in(
+    reg: &dyn Registry,
+    dll: &Path,
+    classes_root: &str,
+    backup_path: Option<&Path>,
+) -> std::io::Result<()> {
     if !dll.is_file() {
         return Err(std::io::Error::new(
             std::io::ErrorKind::NotFound,
             format!("{} not found", dll.display()),
         ));
+    }
+    if let Some(bp) = backup_path {
+        let mut backup = load_hkcu_backup(bp);
+        let mut changed = false;
+        for (_, clsid) in CLSIDS {
+            let key = server_key(classes_root, clsid);
+            if backup.entries.contains_key(&key) {
+                continue;
+            }
+            let Ok(Some(val)) = reg.read(&key, "") else {
+                continue;
+            };
+            if decode_reg_text(&val).is_some_and(|s| is_ours(&s)) {
+                continue;
+            }
+            let threading = reg
+                .read(&key, "ThreadingModel")
+                .ok()
+                .flatten()
+                .map(|tm| (tm.kind, tm.data));
+            backup.entries.insert(
+                key,
+                SavedHkcuEntry {
+                    default_kind: val.kind,
+                    default_data: val.data,
+                    threading_model: threading,
+                },
+            );
+            changed = true;
+        }
+        if changed {
+            save_hkcu_backup(bp, &backup);
+        }
     }
     let dll_text = dll.to_string_lossy();
     let dll_val = RegValue::sz(&dll_text);
@@ -116,33 +220,77 @@ pub fn enable_in(reg: &dyn Registry, dll: &Path, classes_root: &str) -> std::io:
     Ok(())
 }
 
+/// Registers both `FileOpenDialog` and `FileSaveDialog` under `classes_root` in `reg`.
+pub fn enable_in(reg: &dyn Registry, dll: &Path, classes_root: &str) -> std::io::Result<()> {
+    enable_with_backup_in(reg, dll, classes_root, None)
+}
+
 /// Registers both `FileOpenDialog` and `FileSaveDialog` under `HKCU\{classes_root}` pointing to
-/// `dll`.
+/// `dll`, preserving any pre-existing third-party handler in `hkcu-backup.json`.
 pub fn enable(dll: &Path, classes_root: &str) -> std::io::Result<()> {
-    enable_in(&UserRegistry, dll, classes_root)
+    enable_with_backup_in(
+        &UserRegistry,
+        dll,
+        classes_root,
+        hkcu_backup_path().as_deref(),
+    )
+}
+
+/// Removes Arke's registrations under `classes_root` in `reg`, restoring any backed-up third-party
+/// registration (value, registry type, and `ThreadingModel`) when present; unrelated third-party
+/// registrations stay untouched.
+pub fn disable_with_backup_in(
+    reg: &dyn Registry,
+    classes_root: &str,
+    backup_path: Option<&Path>,
+) -> std::io::Result<()> {
+    let mut backup = backup_path.map_or_else(HkcuBackup::default, load_hkcu_backup);
+    let mut backup_changed = false;
+    for (_, clsid) in CLSIDS {
+        if registered_in(reg, classes_root, clsid).is_some_and(|p| is_ours(&p)) {
+            let srv = server_key(classes_root, clsid);
+            if let Some(saved) = backup.entries.remove(&srv) {
+                backup_changed = true;
+                let val = RegValue {
+                    kind: saved.default_kind,
+                    data: saved.default_data,
+                };
+                reg.write(&srv, "", &val).map_err(reg_io)?;
+                if let Some((tm_kind, tm_data)) = saved.threading_model {
+                    let tm = RegValue {
+                        kind: tm_kind,
+                        data: tm_data,
+                    };
+                    reg.write(&srv, "ThreadingModel", &tm).map_err(reg_io)?;
+                } else {
+                    reg.delete_value(&srv, "ThreadingModel").map_err(reg_io)?;
+                }
+            } else {
+                reg.delete_value(&srv, "").map_err(reg_io)?;
+                reg.delete_value(&srv, "ThreadingModel").map_err(reg_io)?;
+                let _ = reg.delete_key_if_empty(&srv).map_err(reg_io)?;
+                let _ = reg
+                    .delete_key_if_empty(&clsid_key(classes_root, clsid))
+                    .map_err(reg_io)?;
+            }
+        }
+    }
+    if backup_changed && let Some(bp) = backup_path {
+        save_hkcu_backup(bp, &backup);
+    }
+    Ok(())
 }
 
 /// Removes Arke's registrations under `classes_root` in `reg`; third-party registrations stay
 /// untouched.
 pub fn disable_in(reg: &dyn Registry, classes_root: &str) -> std::io::Result<()> {
-    for (_, clsid) in CLSIDS {
-        if registered_in(reg, classes_root, clsid).is_some_and(|p| is_ours(&p)) {
-            let srv = server_key(classes_root, clsid);
-            reg.delete_value(&srv, "").map_err(reg_io)?;
-            reg.delete_value(&srv, "ThreadingModel").map_err(reg_io)?;
-            let _ = reg.delete_key_if_empty(&srv).map_err(reg_io)?;
-            let _ = reg
-                .delete_key_if_empty(&clsid_key(classes_root, clsid))
-                .map_err(reg_io)?;
-        }
-    }
-    Ok(())
+    disable_with_backup_in(reg, classes_root, None)
 }
 
-/// Removes Arke's registrations under `HKCU\{classes_root}`; any third-party registration stays
-/// untouched.
+/// Removes Arke's registrations under `HKCU\{classes_root}` and restores any backed-up third-party
+/// handler; any unrelated third-party registration stays untouched.
 pub fn disable(classes_root: &str) -> std::io::Result<()> {
-    disable_in(&UserRegistry, classes_root)
+    disable_with_backup_in(&UserRegistry, classes_root, hkcu_backup_path().as_deref())
 }
 
 /// Currently registered DLL paths for the two dialog classes (ours or another app's) in `reg`.
@@ -228,7 +376,7 @@ pub fn heal(dll: &Path, classes_root: &str) -> bool {
 }
 
 /// Whether the current COM dialog registration in `reg` routes to `exe` (either via a DLL sitting
-/// next to `exe` or via `arke-exe.txt` beside the staged DLL).
+/// next to `exe`, `arke-exe.txt`, or `arke-source.txt` beside the staged DLL).
 pub fn handled_by_this_exe_in(reg: &dyn Registry, classes_root: &str, exe: &Path) -> bool {
     CLSIDS.iter().any(|(_, clsid)| {
         let Some(dll_text) = registered_in(reg, classes_root, clsid) else {
@@ -244,17 +392,22 @@ pub fn handled_by_this_exe_in(reg: &dyn Registry, classes_root: &str, exe: &Path
         if exe.parent().is_some_and(|exe_dir| same_path(dir, exe_dir)) {
             return true;
         }
-        std::fs::read_to_string(dir.join(SIDECAR_NAME))
-            .ok()
-            .map(|s| s.trim().to_owned())
-            .filter(|s| !s.is_empty())
-            .is_some_and(|target| same_path(Path::new(&target), exe))
+        [SIDECAR_NAME, SOURCE_SIDECAR_NAME].iter().any(|sidecar| {
+            std::fs::read_to_string(dir.join(sidecar))
+                .ok()
+                .map(|s| s.trim().to_owned())
+                .filter(|s| !s.is_empty())
+                .is_some_and(|target| same_path(Path::new(&target), exe))
+        })
     })
 }
 
-/// Whether Windows' per-user Open/Save COM registration currently points to `exe`.
+/// Whether Windows' Open/Save COM registration (per-user 64-bit, per-user 32-bit WOW64, or
+/// machine-wide HKLM) currently belongs to `exe`.
 pub fn handled_by_this_exe(exe: &Path) -> bool {
     handled_by_this_exe_in(&UserRegistry, CLASSES, exe)
+        || handled_by_this_exe_in(&UserRegistry, CLASSES_WOW64, exe)
+        || super::dialog_machine::handled_by_this_exe(exe)
 }
 
 /// Read-only description of the two dialog CLSID registrations for "Report a problem".
@@ -306,32 +459,40 @@ fn sweep_old_copies(dir: &Path) {
 }
 
 /// Whether `dst` already holds exact `bytes`.
-fn same_bytes(bytes: &[u8], dst: &Path) -> bool {
+pub(crate) fn same_bytes(bytes: &[u8], dst: &Path) -> bool {
     let Ok(meta) = std::fs::metadata(dst) else {
         return false;
     };
     meta.len() == bytes.len() as u64 && std::fs::read(dst).ok().as_deref() == Some(bytes)
 }
 
-fn stage_named_bytes(
+/// Generates a unique monotonic staging suffix (`<pid>.<ms>.<seq>`) so concurrent writers never
+/// collide on the same timer tick.
+pub(crate) fn unique_stage_stamp() -> String {
+    let stamp = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map_or(0, |d| d.as_millis());
+    let pid = std::process::id();
+    let seq = TMP_SEQ.fetch_add(1, Ordering::Relaxed);
+    format!("{pid}.{stamp}.{seq}")
+}
+
+fn stage_named_bytes_opts(
     bytes: &[u8],
     dll_name: &str,
     stem: &str,
-    exe: &Path,
+    exe: Option<&Path>,
     stage_dir: &Path,
 ) -> std::io::Result<PathBuf> {
     std::fs::create_dir_all(stage_dir)?;
     sweep_old_copies(stage_dir);
     let dst = stage_dir.join(dll_name);
     if !same_bytes(bytes, &dst) {
-        let stamp = std::time::SystemTime::now()
-            .duration_since(std::time::UNIX_EPOCH)
-            .map_or(0, |d| d.as_millis());
-        let pid = std::process::id();
-        let tmp = stage_dir.join(format!("{stem}.new.{pid}.{stamp}.dll"));
+        let tag = unique_stage_stamp();
+        let tmp = stage_dir.join(format!("{stem}.new.{tag}.dll"));
         std::fs::write(&tmp, bytes)?;
         if dst.exists() {
-            let backup = stage_dir.join(format!("{stem}.old.{pid}.{stamp}.dll"));
+            let backup = stage_dir.join(format!("{stem}.old.{tag}.dll"));
             // Ignore rename failure if the file vanished; rename below reports any real error.
             let _ = std::fs::rename(&dst, &backup);
         }
@@ -340,22 +501,70 @@ fn stage_named_bytes(
             return Err(err);
         }
     }
-    let sidecar = stage_dir.join(SIDECAR_NAME);
-    let exe_line = format!("{}\n", exe.display());
-    if std::fs::read_to_string(&sidecar).ok().as_deref() != Some(exe_line.as_str()) {
-        std::fs::write(&sidecar, exe_line)?;
+    if let Some(exe) = exe {
+        let sidecar = stage_dir.join(SIDECAR_NAME);
+        let exe_line = format!("{}\n", exe.display());
+        if std::fs::read_to_string(&sidecar).ok().as_deref() != Some(exe_line.as_str()) {
+            std::fs::write(&sidecar, exe_line)?;
+        }
     }
     Ok(dst)
 }
 
 /// Stages `arke_dialog.dll` from raw `bytes` into `stage_dir` and writes `arke-exe.txt`.
 pub fn stage_bytes(bytes: &[u8], exe: &Path, stage_dir: &Path) -> std::io::Result<PathBuf> {
-    stage_named_bytes(bytes, DLL_NAME, "arke_dialog", exe, stage_dir)
+    stage_named_bytes_opts(bytes, DLL_NAME, "arke_dialog", Some(exe), stage_dir)
 }
 
 /// Stages `arke_dialog_x86.dll` (32-bit WOW64) from raw `bytes` into `stage_dir`.
 pub fn stage_x86_bytes(bytes: &[u8], exe: &Path, stage_dir: &Path) -> std::io::Result<PathBuf> {
-    stage_named_bytes(bytes, DLL_NAME_X86, "arke_dialog_x86", exe, stage_dir)
+    stage_named_bytes_opts(bytes, DLL_NAME_X86, "arke_dialog_x86", Some(exe), stage_dir)
+}
+
+/// Stages `arke_dialog.dll` into `stage_dir` without writing `arke-exe.txt` (used by elevated
+/// machine-wide staging, which executes an admin-protected copy of `arke.exe` in `stage_dir`).
+pub(crate) fn stage_bytes_no_sidecar(bytes: &[u8], stage_dir: &Path) -> std::io::Result<PathBuf> {
+    stage_named_bytes_opts(bytes, DLL_NAME, "arke_dialog", None, stage_dir)
+}
+
+/// Stages `arke_dialog_x86.dll` into `stage_dir` without writing `arke-exe.txt`.
+pub(crate) fn stage_x86_bytes_no_sidecar(
+    bytes: &[u8],
+    stage_dir: &Path,
+) -> std::io::Result<PathBuf> {
+    stage_named_bytes_opts(bytes, DLL_NAME_X86, "arke_dialog_x86", None, stage_dir)
+}
+
+/// Copies `arke_dialog.dll` from beside `exe` into `stage_dir` without writing `arke-exe.txt`.
+pub(crate) fn stage_dll_no_sidecar(exe: &Path, stage_dir: &Path) -> std::io::Result<PathBuf> {
+    let src = exe
+        .parent()
+        .ok_or_else(|| std::io::Error::new(std::io::ErrorKind::NotFound, "exe has no parent"))?
+        .join(DLL_NAME);
+    if !src.is_file() {
+        return Err(std::io::Error::new(
+            std::io::ErrorKind::NotFound,
+            format!("{} not found next to {}", DLL_NAME, exe.display()),
+        ));
+    }
+    let bytes = std::fs::read(&src)?;
+    stage_bytes_no_sidecar(&bytes, stage_dir)
+}
+
+/// Copies `arke_dialog_x86.dll` from beside `exe` into `stage_dir` without writing `arke-exe.txt`.
+pub(crate) fn stage_x86_dll_no_sidecar(exe: &Path, stage_dir: &Path) -> std::io::Result<PathBuf> {
+    let src = exe
+        .parent()
+        .ok_or_else(|| std::io::Error::new(std::io::ErrorKind::NotFound, "exe has no parent"))?
+        .join(DLL_NAME_X86);
+    if !src.is_file() {
+        return Err(std::io::Error::new(
+            std::io::ErrorKind::NotFound,
+            format!("{} not found next to {}", DLL_NAME_X86, exe.display()),
+        ));
+    }
+    let bytes = std::fs::read(&src)?;
+    stage_x86_bytes_no_sidecar(&bytes, stage_dir)
 }
 
 /// Copies `arke_dialog.dll` from beside `exe` into `stage_dir` and writes `arke-exe.txt`.
@@ -626,18 +835,30 @@ mod tests {
         assert!(!any_ours_in(&reg, CLASSES));
         assert!(registered_paths_in(&reg, CLASSES).is_empty());
 
-        // Third-party registration is left untouched by disable.
-        reg.write(
-            &server_key(CLASSES, CLSIDS[0].1),
-            "",
-            &RegValue::sz(r"C:\Other\custom.dll"),
-        )
-        .unwrap();
-        disable_in(&reg, CLASSES).unwrap();
+        // Third-party registration is backed up on enable (including REG_EXPAND_SZ) and restored on disable.
+        let expand_val = RegValue {
+            kind: 2,
+            data: r"%ProgramFiles%\Other\custom.dll"
+                .encode_utf16()
+                .chain(Some(0))
+                .flat_map(u16::to_le_bytes)
+                .collect(),
+        };
+        let srv0 = server_key(CLASSES, CLSIDS[0].1);
+        reg.write(&srv0, "", &expand_val).unwrap();
+        reg.write(&srv0, "ThreadingModel", &RegValue::sz("Both"))
+            .unwrap();
+        let bp = tmp.path().join("hkcu-backup.json");
+        let staged_again = stage_dll(&exe, &stage).unwrap();
+        enable_with_backup_in(&reg, &staged_again, CLASSES, Some(&bp)).unwrap();
+        assert!(is_enabled_in(&reg, CLASSES));
+        disable_with_backup_in(&reg, CLASSES, Some(&bp)).unwrap();
+        assert_eq!(reg.read(&srv0, "").unwrap(), Some(expand_val));
         assert_eq!(
-            registered_in(&reg, CLASSES, CLSIDS[0].1).as_deref(),
-            Some(r"C:\Other\custom.dll")
+            reg.read(&srv0, "ThreadingModel").unwrap(),
+            Some(RegValue::sz("Both"))
         );
+        assert!(!bp.exists());
     }
 
     #[test]

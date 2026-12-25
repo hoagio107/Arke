@@ -40,7 +40,7 @@ pub(crate) fn log(line: &str) {
     let Some(base) = std::env::var_os("LOCALAPPDATA") else {
         return;
     };
-    let dir = std::path::PathBuf::from(base).join("Arke");
+    let dir = std::path::PathBuf::from(base).join("Foldy");
     let path = dir.join("dialog.log");
     if std::fs::metadata(&path).is_ok_and(|meta| meta.len() > 256 << 10) {
         let _ = std::fs::remove_file(&path);
@@ -101,7 +101,7 @@ mod com {
     use parking_lot::Mutex;
     use windows::Win32::Foundation::{
         CLASS_E_CLASSNOTAVAILABLE, CLASS_E_NOAGGREGATION, E_FAIL, E_NOINTERFACE, E_NOTIMPL,
-        E_POINTER, ERROR_CANCELLED, HWND, S_FALSE, S_OK,
+        E_POINTER, E_UNEXPECTED, ERROR_CANCELLED, HWND, S_FALSE, S_OK,
     };
     use windows::Win32::System::Com::{
         BIND_OPTS, CoTaskMemAlloc, CoTaskMemFree, CreateBindCtx, IClassFactory, IClassFactory_Impl,
@@ -307,18 +307,21 @@ mod com {
         text.replace('&', "").trim().to_owned()
     }
 
+    #[derive(Clone)]
     struct GroupState {
         label: String,
         visible: bool,
         enabled: bool,
     }
 
+    #[derive(Clone)]
     struct TrackedOption {
         id: u32,
         label: String,
         visible: bool,
     }
 
+    #[derive(Clone)]
     enum TrackedKind {
         Select {
             items: Vec<TrackedOption>,
@@ -337,6 +340,7 @@ mod com {
         Text,
     }
 
+    #[derive(Clone)]
     struct TrackedControl {
         id: u32,
         group_id: Option<u32>,
@@ -428,9 +432,14 @@ mod com {
         }
 
         /// Snapshots all currently visible `IFileDialogCustomize` controls for the picker UI.
+        /// Clones tracked state and releases `self.st` BEFORE calling into `self.real` so any
+        /// re-entrant COM callback cannot trigger a `RefCell` borrow panic.
         fn snapshot_controls(&self) -> Vec<CustomControl> {
             let real_custom = self.real.cast::<IFileDialogCustomize>().ok();
-            let st = self.st.borrow();
+            let (controls, groups) = {
+                let st = self.st.borrow();
+                (st.controls.clone(), st.groups.clone())
+            };
             let select_snapshot = |ctrl_id: u32,
                                    items: &[TrackedOption],
                                    selected: Option<u32>|
@@ -457,12 +466,12 @@ mod com {
                     .or_else(|| visible_items.first().map(|item| item.id));
                 Some((visible_items, chosen))
             };
-            st.controls
+            controls
                 .iter()
                 .filter_map(|ctrl| {
                     let (g_vis, g_en, g_label) = ctrl
                         .group_id
-                        .and_then(|gid| st.groups.get(&gid))
+                        .and_then(|gid| groups.get(&gid))
                         .map_or((true, true, ""), |g| {
                             (g.visible, g.enabled, g.label.as_str())
                         });
@@ -512,60 +521,64 @@ mod com {
 
         fn request(&self, owner: HWND) -> Request {
             let controls = self.snapshot_controls();
-            let st = self.st.borrow();
-            let mode = if st.options.0 & FOS_PICKFOLDERS.0 != 0 {
-                Mode::Folder
-            } else if self.save {
-                Mode::Save
-            } else {
-                Mode::Open
-            };
-            let (file_dir, clean_file_name) = {
-                let p = Path::new(&st.file_name);
-                if p.is_absolute() {
-                    (
-                        p.parent().map(|d| d.to_string_lossy().into_owned()),
-                        p.file_name().map_or_else(
-                            || st.file_name.clone(),
-                            |n| n.to_string_lossy().into_owned(),
-                        ),
-                    )
+            let mut req = {
+                let st = self.st.borrow();
+                let mode = if st.options.0 & FOS_PICKFOLDERS.0 != 0 {
+                    Mode::Folder
+                } else if self.save {
+                    Mode::Save
                 } else {
-                    (None, st.file_name.clone())
+                    Mode::Open
+                };
+                let (file_dir, clean_file_name) = {
+                    let p = Path::new(&st.file_name);
+                    if p.is_absolute() {
+                        (
+                            p.parent().map(|d| d.to_string_lossy().into_owned()),
+                            p.file_name().map_or_else(
+                                || st.file_name.clone(),
+                                |n| n.to_string_lossy().into_owned(),
+                            ),
+                        )
+                    } else {
+                        (None, st.file_name.clone())
+                    }
+                };
+                let folder_from_app = st.folder.is_some() || file_dir.is_some();
+                let folder = st
+                    .folder
+                    .clone()
+                    .or_else(|| st.default_folder.clone())
+                    .or(file_dir);
+                Request {
+                    protocol_version: PROTOCOL_VERSION,
+                    mode,
+                    multi: st.options.0 & FOS_ALLOWMULTISELECT.0 != 0,
+                    title: st.title.clone(),
+                    ok_label: st.ok_label.clone(),
+                    folder,
+                    file_name: clean_file_name,
+                    filters: st.filters.clone(),
+                    filter_index: st.type_index.max(1),
+                    default_ext: st.default_ext.trim_start_matches('.').to_owned(),
+                    overwrite_prompt: self.save && (st.options.0 & FOS_OVERWRITEPROMPT.0 != 0),
+                    file_must_exist: !self.save && (st.options.0 & FOS_FILEMUSTEXIST.0 != 0),
+                    show_hidden: st.options.0 & FOS_FORCESHOWHIDDEN.0 != 0,
+                    owner: owner.0 as isize,
+                    app: exe_name(),
+                    folder_label: String::new(),
+                    folder_from_app: Some(folder_from_app),
+                    controls,
                 }
             };
-            let folder_from_app = st.folder.is_some() || file_dir.is_some();
-            let folder = st
-                .folder
-                .clone()
-                .or_else(|| st.default_folder.clone())
-                .or(file_dir)
-                .or_else(|| {
-                    // SAFETY: `self.real` is a valid `IFileDialog`.
-                    unsafe { self.real.GetFolder() }
-                        .ok()
-                        .and_then(|item| item_path(&item))
-                });
-            Request {
-                protocol_version: PROTOCOL_VERSION,
-                mode,
-                multi: st.options.0 & FOS_ALLOWMULTISELECT.0 != 0,
-                title: st.title.clone(),
-                ok_label: st.ok_label.clone(),
-                folder,
-                file_name: clean_file_name,
-                filters: st.filters.clone(),
-                filter_index: st.type_index.max(1),
-                default_ext: st.default_ext.trim_start_matches('.').to_owned(),
-                overwrite_prompt: self.save && (st.options.0 & FOS_OVERWRITEPROMPT.0 != 0),
-                file_must_exist: !self.save && (st.options.0 & FOS_FILEMUSTEXIST.0 != 0),
-                show_hidden: st.options.0 & FOS_FORCESHOWHIDDEN.0 != 0,
-                owner: owner.0 as isize,
-                app: exe_name(),
-                folder_label: String::new(),
-                folder_from_app: Some(folder_from_app),
-                controls,
+            // Query `self.real.GetFolder()` only after `self.st` borrow is dropped.
+            if req.folder.is_none() {
+                // SAFETY: `self.real` is a valid `IFileDialog`.
+                req.folder = unsafe { self.real.GetFolder() }
+                    .ok()
+                    .and_then(|item| item_path(&item));
             }
+            req
         }
 
         /// Writes user-chosen custom control values back into `self.real` and notifies any
@@ -728,6 +741,27 @@ mod com {
     /// Cloned vtables: `(original_vtable, patched_vtable_after_header)`.
     static COPIES: Mutex<Vec<(usize, usize)>> = Mutex::new(Vec::new());
 
+    /// Isolates a Rust panic at a COM `HRESULT` boundary so a fault never unwinds across FFI
+    /// into a host Windows application.
+    fn catch_hresult(f: impl FnOnce() -> HRESULT) -> HRESULT {
+        if let Ok(hr) = std::panic::catch_unwind(std::panic::AssertUnwindSafe(f)) {
+            hr
+        } else {
+            crate::log("error: caught panic at COM FFI boundary");
+            E_UNEXPECTED
+        }
+    }
+
+    /// Isolates a Rust panic at a `windows_core::Result` COM method boundary.
+    fn catch_com<T>(f: impl FnOnce() -> Result<T>) -> Result<T> {
+        if let Ok(res) = std::panic::catch_unwind(std::panic::AssertUnwindSafe(f)) {
+            res
+        } else {
+            crate::log("error: caught panic inside COM method");
+            Err(E_UNEXPECTED.into())
+        }
+    }
+
     /// Patched `QueryInterface` that refuses `IInspectable` and forwards everything else to the
     /// original `#[implement]` `QueryInterface`.
     unsafe extern "system" fn query_without_inspectable(
@@ -735,33 +769,35 @@ mod com {
         iid: *const GUID,
         out: *mut *mut c_void,
     ) -> HRESULT {
-        if !iid.is_null() {
-            // SAFETY: caller guarantees `iid` points to a readable GUID.
-            let requested = unsafe { *iid };
-            if requested == IInspectable::IID {
-                if !out.is_null() {
-                    // SAFETY: caller guarantees `out` is a writable pointer slot.
-                    unsafe { *out = std::ptr::null_mut() };
+        catch_hresult(|| {
+            if !iid.is_null() {
+                // SAFETY: caller guarantees `iid` points to a readable GUID.
+                let requested = unsafe { *iid };
+                if requested == IInspectable::IID {
+                    if !out.is_null() {
+                        // SAFETY: caller guarantees `out` is a writable pointer slot.
+                        unsafe { *out = std::ptr::null_mut() };
+                    }
+                    return E_NOINTERFACE;
                 }
-                return E_NOINTERFACE;
             }
-        }
-        // SAFETY: `this` is a COM object pointer whose first word is the patched vtable pointer.
-        let table = unsafe { *(this.cast::<*const usize>()) };
-        // SAFETY: slot `-1` of our cloned vtable holds the original vtable address.
-        let header = unsafe { table.sub(1) };
-        // SAFETY: `header` points to the readable original vtable slot.
-        let original = unsafe { *header } as *const usize;
-        // SAFETY: slot 0 of the original COM vtable is `QueryInterface`.
-        let orig_qi_word = unsafe { *original };
-        // SAFETY: `orig_qi_word` is the original `QueryInterface` function pointer.
-        let query: unsafe extern "system" fn(
-            *mut c_void,
-            *const GUID,
-            *mut *mut c_void,
-        ) -> HRESULT = unsafe { std::mem::transmute(orig_qi_word) };
-        // SAFETY: forwards the COM `QueryInterface` call unchanged.
-        unsafe { query(this, iid, out) }
+            // SAFETY: `this` is a COM object pointer whose first word is the patched vtable pointer.
+            let table = unsafe { *(this.cast::<*const usize>()) };
+            // SAFETY: slot `-1` of our cloned vtable holds the original vtable address.
+            let header = unsafe { table.sub(1) };
+            // SAFETY: `header` points to the readable original vtable slot.
+            let original = unsafe { *header } as *const usize;
+            // SAFETY: slot 0 of the original COM vtable is `QueryInterface`.
+            let orig_qi_word = unsafe { *original };
+            // SAFETY: `orig_qi_word` is the original `QueryInterface` function pointer.
+            let query: unsafe extern "system" fn(
+                *mut c_void,
+                *const GUID,
+                *mut *mut c_void,
+            ) -> HRESULT = unsafe { std::mem::transmute(orig_qi_word) };
+            // SAFETY: forwards the COM `QueryInterface` call unchanged.
+            unsafe { query(this, iid, out) }
+        })
     }
 
     /// Creates a COM [`Dialog`] whose vtables reject `IInspectable` just like Windows' real dialog.
@@ -993,16 +1029,24 @@ mod com {
 
     impl Drop for ShownGuard<'_> {
         fn drop(&mut self) {
-            self.0.borrow_mut().showing_owner = None;
+            if let Ok(mut st) = self.0.try_borrow_mut() {
+                st.showing_owner = None;
+            }
         }
     }
 
     impl IModalWindow_Impl for Dialog_Impl {
+        fn Show(&self, owner: HWND) -> Result<()> {
+            catch_com(|| self.show_inner(owner))
+        }
+    }
+
+    impl Dialog_Impl {
         #[expect(
             clippy::too_many_lines,
             reason = "Show coordinates fallback, owner modality, IPC, and COM event notifications in order"
         )]
-        fn Show(&self, owner: HWND) -> Result<()> {
+        fn show_inner(&self, owner: HWND) -> Result<()> {
             trace("Show");
             let _shown = ShownGuard(&self.st);
 
@@ -2173,41 +2217,44 @@ mod com {
             iid: *const GUID,
             object: *mut *mut c_void,
         ) -> Result<()> {
-            if object.is_null() || iid.is_null() {
-                return Err(E_POINTER.into());
-            }
-            // SAFETY: `object` is a valid non-null COM out pointer.
-            unsafe { *object = std::ptr::null_mut() };
-            if outer.is_some() {
-                return Err(CLASS_E_NOAGGREGATION.into());
-            }
-            let exe = exe_name();
-            let listed = || {
-                crate::proto::windows_apps_path()
-                    .and_then(|p| std::fs::read_to_string(p).ok())
-                    .is_some_and(|text| crate::proto::windows_app_listed(&text, &exe))
-            };
-            let env_bypass =
-                || crate::env_bypass_enabled(std::env::var("ARKE_WINDOWS_DIALOG").ok().as_deref());
-            if let Some(reason) = UNTOUCHED
-                .iter()
-                .copied()
-                .find(|app| exe.eq_ignore_ascii_case(app))
-                .or_else(|| env_bypass().then_some("ARKE_WINDOWS_DIALOG"))
-                .or_else(|| listed().then_some("excluded by user"))
-            {
-                crate::log(&format!("create: {reason}, Windows dialog"));
-                let real = real_dialog(if self.save {
-                    &FileSaveDialog
-                } else {
-                    &FileOpenDialog
-                })?;
-                // SAFETY: queries the real `IFileDialog` for caller's `iid` into `object`.
-                return unsafe { real.query(iid, object) }.ok();
-            }
-            let unk = make(self.save)?;
-            // SAFETY: queries our wrapper object for caller's `iid` into `object`.
-            unsafe { unk.query(iid, object) }.ok()
+            catch_com(|| {
+                if object.is_null() || iid.is_null() {
+                    return Err(E_POINTER.into());
+                }
+                // SAFETY: `object` is a valid non-null COM out pointer.
+                unsafe { *object = std::ptr::null_mut() };
+                if outer.is_some() {
+                    return Err(CLASS_E_NOAGGREGATION.into());
+                }
+                let exe = exe_name();
+                let listed = || {
+                    crate::proto::windows_apps_path()
+                        .and_then(|p| std::fs::read_to_string(p).ok())
+                        .is_some_and(|text| crate::proto::windows_app_listed(&text, &exe))
+                };
+                let env_bypass = || {
+                    crate::env_bypass_enabled(std::env::var("ARKE_WINDOWS_DIALOG").ok().as_deref())
+                };
+                if let Some(reason) = UNTOUCHED
+                    .iter()
+                    .copied()
+                    .find(|app| exe.eq_ignore_ascii_case(app))
+                    .or_else(|| env_bypass().then_some("ARKE_WINDOWS_DIALOG"))
+                    .or_else(|| listed().then_some("excluded by user"))
+                {
+                    crate::log(&format!("create: {reason}, Windows dialog"));
+                    let real = real_dialog(if self.save {
+                        &FileSaveDialog
+                    } else {
+                        &FileOpenDialog
+                    })?;
+                    // SAFETY: queries the real `IFileDialog` for caller's `iid` into `object`.
+                    return unsafe { real.query(iid, object) }.ok();
+                }
+                let unk = make(self.save)?;
+                // SAFETY: queries our wrapper object for caller's `iid` into `object`.
+                unsafe { unk.query(iid, object) }.ok()
+            })
         }
 
         fn LockServer(&self, _lock: WBOOL) -> Result<()> {
@@ -2225,37 +2272,39 @@ mod com {
         iid: *const GUID,
         out: *mut *mut c_void,
     ) -> HRESULT {
-        if clsid.is_null() || iid.is_null() || out.is_null() {
-            return E_POINTER;
-        }
-        // SAFETY: `out` is verified non-null and writable per COM contract.
-        unsafe { *out = std::ptr::null_mut() };
-        // SAFETY: `clsid` is verified non-null and readable per COM contract.
-        let requested = unsafe { *clsid };
-        let save = match requested {
-            c if c == FileOpenDialog => false,
-            c if c == FileSaveDialog => true,
-            _ => return CLASS_E_CLASSNOTAVAILABLE,
-        };
-        let exe = exe_name();
-        if is_shell(&exe) || exe.eq_ignore_ascii_case("arke.exe") {
-            return match comdlg32_class_object() {
-                // SAFETY: forwards directly to `comdlg32.dll!DllGetClassObject`.
-                Ok(f) => unsafe { f(clsid, iid, out) },
-                Err(err) => err.code(),
+        catch_hresult(|| {
+            if clsid.is_null() || iid.is_null() || out.is_null() {
+                return E_POINTER;
+            }
+            // SAFETY: `out` is verified non-null and writable per COM contract.
+            unsafe { *out = std::ptr::null_mut() };
+            // SAFETY: `clsid` is verified non-null and readable per COM contract.
+            let requested = unsafe { *clsid };
+            let save = match requested {
+                c if c == FileOpenDialog => false,
+                c if c == FileSaveDialog => true,
+                _ => return CLASS_E_CLASSNOTAVAILABLE,
             };
-        }
-        if let Some(module) = hooked_by() {
-            crate::log(&format!("create: {module} loaded, Windows dialog class"));
-            return match comdlg32_class_object() {
-                // SAFETY: forwards directly to `comdlg32.dll!DllGetClassObject`.
-                Ok(f) => unsafe { f(clsid, iid, out) },
-                Err(err) => err.code(),
-            };
-        }
-        let factory: IClassFactory = Factory { save }.into();
-        // SAFETY: queries our class factory for `iid` into `out`.
-        unsafe { factory.query(iid, out) }
+            let exe = exe_name();
+            if is_shell(&exe) || exe.eq_ignore_ascii_case("arke.exe") {
+                return match comdlg32_class_object() {
+                    // SAFETY: forwards directly to `comdlg32.dll!DllGetClassObject`.
+                    Ok(f) => unsafe { f(clsid, iid, out) },
+                    Err(err) => err.code(),
+                };
+            }
+            if let Some(module) = hooked_by() {
+                crate::log(&format!("create: {module} loaded, Windows dialog class"));
+                return match comdlg32_class_object() {
+                    // SAFETY: forwards directly to `comdlg32.dll!DllGetClassObject`.
+                    Ok(f) => unsafe { f(clsid, iid, out) },
+                    Err(err) => err.code(),
+                };
+            }
+            let factory: IClassFactory = Factory { save }.into();
+            // SAFETY: queries our class factory for `iid` into `out`.
+            unsafe { factory.query(iid, out) }
+        })
     }
 
     /// Standard COM unload hook: keeps the tiny DLL resident while the process may hold objects.

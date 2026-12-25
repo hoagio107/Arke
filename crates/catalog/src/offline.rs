@@ -176,12 +176,51 @@ pub fn make_volume_id(serial: Option<u32>, root: &Path) -> VolumeId {
     VolumeId(format!("root-{}", &hex[..16]))
 }
 
+/// Maximum compressed snapshot file size read from disk (64 MiB).
+const MAX_COMPRESSED_BYTES: u64 = 64 * 1024 * 1024;
+/// Maximum decompressed snapshot JSON payload (256 MiB, prevents zlib decompression bombs).
+const MAX_DECOMPRESSED_BYTES: u64 = 256 * 1024 * 1024;
+
 fn manifest_path(base_dir: &Path) -> PathBuf {
     base_dir.join("manifest.json")
 }
 
-fn snapshot_path(base_dir: &Path, id: &VolumeId) -> PathBuf {
-    base_dir.join(format!("{}.snap.z", id.0))
+/// Validates that `id` is a safe single-component ASCII filename stem (`[A-Za-z0-9_-]{1,64}`)
+/// before joining it with `base_dir`, blocking `..`, `/`, `\`, and NUL path traversal.
+fn validate_volume_id(id: &VolumeId) -> Result<&str, OfflineError> {
+    let raw = id.0.as_str();
+    let valid = !raw.is_empty()
+        && raw.len() <= 64
+        && raw
+            .bytes()
+            .all(|b| b.is_ascii_alphanumeric() || b == b'-' || b == b'_');
+    if !valid {
+        return Err(OfflineError::Io(std::io::Error::new(
+            std::io::ErrorKind::InvalidInput,
+            format!("invalid offline volume id: {raw:?}"),
+        )));
+    }
+    Ok(raw)
+}
+
+fn snapshot_path(base_dir: &Path, id: &VolumeId) -> Result<PathBuf, OfflineError> {
+    let safe = validate_volume_id(id)?;
+    Ok(base_dir.join(format!("{safe}.snap.z")))
+}
+
+pub(crate) fn is_symlink_or_junction(ft: &std::fs::FileType) -> bool {
+    if ft.is_symlink() {
+        return true;
+    }
+    #[cfg(windows)]
+    {
+        use std::os::windows::fs::FileTypeExt as _;
+        ft.is_symlink_dir() || ft.is_symlink_file()
+    }
+    #[cfg(not(windows))]
+    {
+        false
+    }
 }
 
 /// Loads `manifest.json` from `base_dir` (returns empty manifest when missing).
@@ -229,7 +268,7 @@ pub fn capture_snapshot(
             let Ok(ft) = item.file_type() else {
                 continue;
             };
-            if ft.is_symlink() {
+            if is_symlink_or_junction(&ft) {
                 continue;
             }
             let name = item.file_name();
@@ -279,7 +318,8 @@ pub fn save_snapshot(base_dir: &Path, snapshot: &OfflineSnapshot) -> Result<(), 
     let mut encoder = ZlibEncoder::new(Vec::new(), Compression::default());
     encoder.write_all(&raw)?;
     let compressed = encoder.finish()?;
-    write_atomic(&snapshot_path(base_dir, &snapshot.volume.id), &compressed)?;
+    let snap_path = snapshot_path(base_dir, &snapshot.volume.id)?;
+    write_atomic(&snap_path, &compressed)?;
 
     let mut manifest = load_manifest(base_dir)?;
     if let Some(existing) = manifest
@@ -296,18 +336,37 @@ pub fn save_snapshot(base_dir: &Path, snapshot: &OfflineSnapshot) -> Result<(), 
     Ok(())
 }
 
-/// Loads one compressed snapshot from `base_dir/<id>.snap.z`.
+/// Loads one compressed snapshot from `base_dir/<id>.snap.z` with strict read and decompression
+/// size caps.
 pub fn load_snapshot(base_dir: &Path, id: &VolumeId) -> Result<OfflineSnapshot, OfflineError> {
-    let compressed = std::fs::read(snapshot_path(base_dir, id))?;
-    let mut decoder = ZlibDecoder::new(&compressed[..]);
+    let path = snapshot_path(base_dir, id)?;
+    let file = std::fs::File::open(&path)?;
+    let mut compressed = Vec::new();
+    let n_comp = file
+        .take(MAX_COMPRESSED_BYTES + 1)
+        .read_to_end(&mut compressed)?;
+    if (n_comp as u64) > MAX_COMPRESSED_BYTES {
+        return Err(OfflineError::Io(std::io::Error::new(
+            std::io::ErrorKind::InvalidData,
+            "offline snapshot exceeds compressed size limit",
+        )));
+    }
     let mut raw = Vec::new();
-    decoder.read_to_end(&mut raw)?;
+    let n_raw = ZlibDecoder::new(&compressed[..])
+        .take(MAX_DECOMPRESSED_BYTES + 1)
+        .read_to_end(&mut raw)?;
+    if (n_raw as u64) > MAX_DECOMPRESSED_BYTES {
+        return Err(OfflineError::Io(std::io::Error::new(
+            std::io::ErrorKind::InvalidData,
+            "offline snapshot exceeds decompressed size limit",
+        )));
+    }
     Ok(serde_json::from_slice(&raw)?)
 }
 
 /// Removes an offline snapshot file and its manifest entry.
 pub fn delete_snapshot(base_dir: &Path, id: &VolumeId) -> Result<(), OfflineError> {
-    let path = snapshot_path(base_dir, id);
+    let path = snapshot_path(base_dir, id)?;
     if path.exists() {
         let _ = std::fs::remove_file(path);
     }

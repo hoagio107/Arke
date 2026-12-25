@@ -26,8 +26,8 @@
 # Modelled on Zed's script/install.sh.
 set -eu
 
-repo=Koimsurai/Arke
-app_id=io.github.koimsurai.Arke
+repo=hoagio107/Arke
+app_id=io.github.hoagio107.Foldy
 packages_site=https://koimsurai.github.io/arke-packages
 # The key the package repositories are signed with (Koimsurai/arke-packages' README), and the
 # SHA-256 of its file there (arke-packages.asc), checked before the key is trusted.

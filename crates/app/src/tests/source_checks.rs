@@ -1400,14 +1400,6 @@ const SHARED_STATE: &[(&str, &str)] = &[
         "display preference: set only in prefs::apply, which bumps prefs::Revision",
     ),
     (
-        "prefs.rs SHOW_DURATION",
-        "display preference: set only in prefs::apply, which bumps prefs::Revision",
-    ),
-    (
-        "prefs.rs SHOW_BITRATE",
-        "display preference: set only in prefs::apply, which bumps prefs::Revision",
-    ),
-    (
         "prefs.rs SHOW_CLOUD_STATUS",
         "display preference: set only in prefs::apply, which bumps prefs::Revision",
     ),

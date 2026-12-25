@@ -1,6 +1,6 @@
 //! Persistent headless stdio JSON-lines worker (`--serve`) and CLI diagnostic runner (`--test`).
 
-use std::io::{BufRead, Write};
+use std::io::{BufRead, Read, Write};
 use std::path::Path;
 use std::time::{Duration, Instant};
 
@@ -13,25 +13,42 @@ use crate::protocol::{PluginConfig, RenderRequest, RenderResponse, load_active_c
 const IDLE_TIMEOUT: Duration = Duration::from_secs(60);
 /// Minimum interval between reloading `config.json` in `--serve`.
 const CONFIG_RECHECK: Duration = Duration::from_secs(2);
+/// Hard cap on a single JSON-line render request read from stdin (64 KiB).
+const MAX_REQ_BYTES: usize = 64 * 1024;
 
 /// Runs the persistent headless stdio JSON-lines worker (`arke-design-preview --serve`).
 ///
 /// Never initializes GPUI or DirectX, keeping startup under a few milliseconds and RAM minimal.
 pub(crate) fn serve() {
-    let (tx, rx) = flume::unbounded::<RenderRequest>();
+    let (tx, rx) = flume::bounded::<RenderRequest>(32);
     let _ = std::thread::Builder::new()
         .name("design-preview-stdin".into())
         .spawn(move || {
-            for line in std::io::stdin().lock().lines() {
-                let Ok(line) = line else { break };
-                let trimmed = line.trim();
-                if trimmed.is_empty() {
-                    continue;
-                }
-                if let Ok(req) = serde_json::from_str::<RenderRequest>(trimmed)
-                    && tx.send(req).is_err()
-                {
-                    break;
+            let stdin = std::io::stdin();
+            let mut reader = stdin.lock();
+            let mut buf = Vec::new();
+            loop {
+                buf.clear();
+                let read = (&mut reader)
+                    .take((MAX_REQ_BYTES + 1) as u64)
+                    .read_until(b'\n', &mut buf);
+                match read {
+                    Ok(0) | Err(_) => break,
+                    Ok(n) if n > MAX_REQ_BYTES => break,
+                    Ok(_) => {
+                        let Ok(line) = std::str::from_utf8(&buf) else {
+                            continue;
+                        };
+                        let trimmed = line.trim();
+                        if trimmed.is_empty() {
+                            continue;
+                        }
+                        if let Ok(req) = serde_json::from_str::<RenderRequest>(trimmed)
+                            && tx.send(req).is_err()
+                        {
+                            break;
+                        }
+                    }
                 }
             }
         });

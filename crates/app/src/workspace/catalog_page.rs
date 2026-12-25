@@ -113,7 +113,7 @@ impl CatalogView {
     ) -> Self {
         let focus = cx.focus_handle();
         let placeholder = t!("catalog.filter_placeholder").into_owned();
-        let filter = cx.new(|cx| TextInput::new(placeholder, cx));
+        let filter = cx.new(|cx| TextInput::new(placeholder, cx).key_stop());
         let mut subs = crate::redraw::follow(Stores::SETTINGS, cx);
         subs.push(
             cx.subscribe_in(&filter, window, |this, _, event, window, cx| match event {
@@ -702,6 +702,7 @@ impl CatalogView {
                     .child(
                         IconButton::new("catalog-refresh", Icon::Refresh, t!("nav.refresh"))
                             .size(IconButtonSize::Medium)
+                            .key_stop()
                             .on_click(cx.listener(|this, _: &ClickEvent, _, cx| {
                                 this.refresh(cx);
                             })),
@@ -709,6 +710,7 @@ impl CatalogView {
                     .child(
                         IconButton::new("catalog-close", Icon::Close, t!("window.close"))
                             .size(IconButtonSize::Medium)
+                            .key_stop()
                             .on_click(cx.listener(|_, _: &ClickEvent, _, cx| {
                                 cx.emit(CatalogPageEvent::Close);
                             })),
@@ -739,6 +741,7 @@ impl CatalogView {
         row_h: gpui::Pixels,
         cx: &mut Context<Self>,
     ) -> AnyElement {
+        use crate::a11y::A11yExt as _;
         let open_path = row.path.clone();
         let is_dir = row.is_dir;
         let exists = row.exists;
@@ -748,6 +751,7 @@ impl CatalogView {
         };
         div()
             .id(("cat-row", ix))
+            .a11y(gpui::Role::ListItem, row.name.clone())
             .flex_none()
             .h(row_h)
             .flex()
@@ -845,6 +849,7 @@ impl CatalogView {
                 Button::new(("cat-reveal", ix), t!("catalog.reveal"))
                     .size(ButtonSize::Small)
                     .variant(ButtonVariant::Quiet)
+                    .key_stop()
                     .on_click(cx.listener(move |_, _: &ClickEvent, _, cx| {
                         cx.emit(CatalogPageEvent::Reveal(reveal_path.clone()));
                     }))
@@ -857,6 +862,7 @@ impl CatalogView {
                 IconButton::new(("cat-rm", ix), Icon::Close, remove_tip.to_owned())
                     .size(IconButtonSize::Small)
                     .icon_color(theme::text_subtle())
+                    .key_stop()
                     .on_click(cx.listener(move |this, _: &ClickEvent, _, cx| {
                         this.remove_item(remove_path.clone(), cx);
                     }))
@@ -888,6 +894,7 @@ impl CatalogView {
                     Button::new(("lib-folder", ix), label)
                         .size(ButtonSize::Small)
                         .variant(ButtonVariant::Quiet)
+                        .key_stop()
                         .on_click(cx.listener(move |_, _: &ClickEvent, _, cx| {
                             cx.emit(CatalogPageEvent::Open {
                                 path: target.clone(),

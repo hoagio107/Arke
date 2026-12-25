@@ -53,10 +53,10 @@ pub mod user_dirs;
 pub mod x11_windows;
 pub mod xdg;
 
-/// Arke's application id (reverse DNS, as freedesktop.org names apps): its windows' app id on
+/// Foldy's application id (reverse DNS, as freedesktop.org names apps): its windows' app id on
 /// Wayland and the name of its desktop entry, [`DESKTOP_ID`].
-pub const APP_ID: &str = "io.github.koimsurai.Arke";
+pub const APP_ID: &str = "io.github.hoagio107.Foldy";
 
-/// Arke's desktop file id: its entry in `~/.local/share/applications`, which `mimeapps.list`
-/// names when Arke opens folders (`folder_handler.rs`).
-pub const DESKTOP_ID: &str = "io.github.koimsurai.Arke.desktop";
+/// Foldy's desktop file id: its entry in `~/.local/share/applications`, which `mimeapps.list`
+/// names when Foldy opens folders (`folder_handler.rs`).
+pub const DESKTOP_ID: &str = "io.github.hoagio107.Foldy.desktop";

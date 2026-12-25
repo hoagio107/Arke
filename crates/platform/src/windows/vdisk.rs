@@ -128,8 +128,10 @@ pub fn mount_virtual_disk(path: &Path) -> io::Result<Option<PathBuf>> {
             .map_err(|e| io::Error::other(format!("virtdisk.dll unavailable: {e}")))?;
     let _lib = LoadedModule(module);
 
-    let open_fn = resolve_proc::<OpenVirtualDiskFn>(module, c"OpenVirtualDisk")?;
-    let attach_fn = resolve_proc::<AttachVirtualDiskFn>(module, c"AttachVirtualDisk")?;
+    // SAFETY: `OpenVirtualDisk` exported by `virtdisk.dll` matches `OpenVirtualDiskFn`'s ABI.
+    let open_fn = unsafe { resolve_proc::<OpenVirtualDiskFn>(module, c"OpenVirtualDisk") }?;
+    // SAFETY: `AttachVirtualDisk` exported by `virtdisk.dll` matches `AttachVirtualDiskFn`'s ABI.
+    let attach_fn = unsafe { resolve_proc::<AttachVirtualDiskFn>(module, c"AttachVirtualDisk") }?;
 
     // SAFETY: `GetLogicalDrives` takes no arguments and returns a bitmask of drive letters.
     let before_drives = unsafe { GetLogicalDrives() };
@@ -245,7 +247,9 @@ fn open_disk(
     Ok(unsafe { Owned::new(handle) })
 }
 
-fn resolve_proc<T: Copy>(module: HMODULE, name: &CStr) -> io::Result<T> {
+/// # Safety
+/// `T` must be the exact Windows ABI function pointer type exported as `name` from `module`.
+unsafe fn resolve_proc<T: Copy>(module: HMODULE, name: &CStr) -> io::Result<T> {
     // SAFETY: `module` is a loaded DLL handle and `name` is NUL-terminated.
     let proc = unsafe { GetProcAddress(module, PCSTR(name.as_ptr().cast())) }.ok_or_else(|| {
         io::Error::new(
@@ -253,7 +257,7 @@ fn resolve_proc<T: Copy>(module: HMODULE, name: &CStr) -> io::Result<T> {
             format!("missing export {name:?}"),
         )
     })?;
-    // SAFETY: Caller supplies the exact Windows ABI function pointer signature for `name`.
+    // SAFETY: Caller guarantees `T` matches the exact Windows ABI function pointer signature.
     Ok(unsafe { std::mem::transmute_copy(&proc) })
 }
 

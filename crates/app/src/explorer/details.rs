@@ -751,7 +751,6 @@ impl Explorer {
             },
             Col::Dimensions => text_w(&self.dimensions_text(entry), theme::fs_12()),
             Col::DateTaken => text_w(&self.date_taken_text(entry), theme::fs_12()),
-            Col::Duration => text_w(&self.duration_text(entry), theme::fs_12()),
             Col::CloudStatus => text_w(&self.cloud_status_text(entry), theme::fs_12()),
             Col::Length => text_w(&self.length_text(entry), theme::fs_12()),
             Col::Bitrate => text_w(&self.bitrate_text(entry), theme::fs_12()),
@@ -847,7 +846,6 @@ impl Explorer {
                     Col::LinkTarget => self.link_target_cell(entry, width),
                     Col::Dimensions => text_cell(col, width, self.dimensions_text(entry)),
                     Col::DateTaken => text_cell(col, width, self.date_taken_text(entry)),
-                    Col::Duration => text_cell(col, width, self.duration_text(entry)),
                     Col::CloudStatus => text_cell(col, width, self.cloud_status_text(entry)),
                     Col::Length => text_cell(col, width, self.length_text(entry)),
                     Col::Bitrate => text_div(col, width, self.bitrate_text(entry))

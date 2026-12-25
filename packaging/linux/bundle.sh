@@ -38,7 +38,7 @@ here=$(cd "$(dirname "$0")" && pwd)
 root=$(cd "$here/../.." && pwd)
 mkdir -p "$dist"
 dist=$(cd "$dist" && pwd)
-app_id=io.github.koimsurai.Arke
+app_id=io.github.hoagio107.Foldy
 name="arke-$version-linux-$arch"
 
 work=$(mktemp -d)

@@ -66,7 +66,7 @@ impl Workspace {
         let had_note = !existing.is_empty();
         let placeholder = t!("catalog.note_placeholder").into_owned();
         let note = cx.new(|cx| {
-            let mut input = TextInput::new(placeholder, cx);
+            let mut input = TextInput::new(placeholder, cx).key_stop();
             if had_note {
                 input.set_text(existing, cx);
                 input.select_all_text(cx);
@@ -138,7 +138,7 @@ impl Workspace {
         cx: &mut Context<Self>,
     ) {
         let placeholder = t!("catalog.collection_name_placeholder").into_owned();
-        let name = cx.new(|cx| TextInput::new(placeholder, cx));
+        let name = cx.new(|cx| TextInput::new(placeholder, cx).key_stop());
         let sub = cx.subscribe_in(&name, window, Self::on_catalog_modal_input);
         let focus = cx.focus_handle();
         let input_focus = name.read(cx).focus_handle(cx);
@@ -163,8 +163,8 @@ impl Workspace {
     ) {
         let name_ph = t!("catalog.collection_name_placeholder").into_owned();
         let query_ph = t!("catalog.smart_query_placeholder").into_owned();
-        let name = cx.new(|cx| TextInput::new(name_ph, cx));
-        let query = cx.new(|cx| TextInput::new(query_ph, cx));
+        let name = cx.new(|cx| TextInput::new(name_ph, cx).key_stop());
+        let query = cx.new(|cx| TextInput::new(query_ph, cx).key_stop());
         let sub_n = cx.subscribe_in(&name, window, Self::on_catalog_modal_input);
         let sub_q = cx.subscribe_in(&query, window, Self::on_catalog_modal_input);
         let focus = cx.focus_handle();
@@ -294,21 +294,24 @@ impl Workspace {
     }
 
     fn render_color_picker(selected: TagColor, cx: &mut Context<Self>) -> AnyElement {
+        use crate::a11y::A11yExt as _;
         div()
             .flex()
             .items_center()
             .gap(theme::s_8())
             .children(TagColor::ALL.into_iter().map(|color| {
                 let active = color == selected;
+                let key = color.key();
                 div()
-                    .id(SharedString::from(format!("catalog-color-{}", color.key())))
+                    .id(SharedString::from(format!("catalog-color-{key}")))
+                    .a11y_toggle(key, active)
                     .size(theme::s_20())
                     .rounded(theme::R_FULL)
                     .cursor_pointer()
                     .flex()
                     .items_center()
                     .justify_center()
-                    .bg(theme::tag_dot(color.key()))
+                    .bg(theme::tag_dot(key))
                     .when(active, |d| d.border_2().border_color(theme::text()))
                     .on_click(cx.listener(move |this, _: &ClickEvent, _, cx| {
                         this.set_catalog_modal_color(color, cx);
@@ -425,6 +428,7 @@ impl Workspace {
         let clear_btn = Button::new("catalog-note-clear", t!("catalog.clear_note"))
             .size(ButtonSize::Regular)
             .variant(ButtonVariant::Subtle)
+            .key_stop()
             .on_click(cx.listener(move |this, _: &ClickEvent, window, cx| {
                 CatalogStore::global(cx).update(cx, |cat, cx| {
                     cat.set_note(&clear_path, None, cx);
@@ -489,6 +493,7 @@ impl Workspace {
         let n_entity = name.clone();
         let scope_all = Button::new("smart-scope-all", t!("catalog.smart_scope_all"))
             .size(ButtonSize::Small)
+            .key_stop()
             .variant(if use_current_folder {
                 ButtonVariant::Subtle
             } else {
@@ -500,6 +505,7 @@ impl Workspace {
         let scope_cur = has_current_folder.then(|| {
             Button::new("smart-scope-cur", t!("catalog.smart_scope_current"))
                 .size(ButtonSize::Small)
+                .key_stop()
                 .variant(if use_current_folder {
                     ButtonVariant::Primary
                 } else {
@@ -536,6 +542,7 @@ impl Workspace {
                                     Button::new(("smart-preset", ix), label)
                                         .size(ButtonSize::Small)
                                         .variant(ButtonVariant::Quiet)
+                                        .key_stop()
                                         .on_click(move |_, _, cx| {
                                             qe.update(cx, |inp, cx| {
                                                 inp.set_text(q_str.to_owned(), cx);

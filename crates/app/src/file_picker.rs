@@ -630,7 +630,7 @@ fn open_picker_window(
         WindowOptions {
             window_bounds: Some(window_bounds),
             titlebar: Some(TitlebarOptions {
-                title: Some("Arke".into()),
+                title: Some(crate::build_info::APP_NAME.into()),
                 appears_transparent: true,
                 ..Default::default()
             }),
@@ -1827,10 +1827,21 @@ pub(crate) fn render_bar(
     .into_owned()
     .into();
     let error_line = session.error.borrow().clone().map(|msg| {
+        use crate::a11y::A11yExt as _;
         div()
+            .id("picker-error")
+            .a11y_live(gpui::Role::Alert, msg.clone())
+            .flex()
+            .items_center()
+            .gap(theme::s_6())
             .text_size(theme::fs_12())
             .text_color(theme::danger())
             .px(theme::s_4())
+            .child(crate::assets::tinted(
+                Icon::Warning,
+                theme::icon_sm(),
+                theme::danger(),
+            ))
             .child(msg)
     });
 
@@ -2015,9 +2026,8 @@ fn render_open_dropdown(
         .or(selected)
         .or_else(|| items.first().map(|o| o.id));
     let is_open = session.custom_open.get() == Some(ctrl_id);
-    let trigger = Button::new("picker-open-dropdown", "▾")
-        .variant(ButtonVariant::Primary)
-        .size(ButtonSize::Regular)
+    let trigger = IconButton::new("picker-open-dropdown", Icon::More, t!("menu.more_options"))
+        .size(IconButtonSize::Medium)
         .disabled(!ctrl.enabled)
         .key_stop()
         .on_click(cx.listener(move |ws, _: &ClickEvent, _, cx| {

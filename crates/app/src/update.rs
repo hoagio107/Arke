@@ -1176,8 +1176,8 @@ pub(crate) fn package_manager() -> Option<PackageManager> {
     })
 }
 
-/// Arke's own package repositories (github.com/Koimsurai/arke-packages): how to add them.
-pub(crate) const REPOSITORY_URL: &str = "https://github.com/Koimsurai/arke-packages#readme";
+/// Foldy's release page for manual updates and packages.
+pub(crate) const REPOSITORY_URL: &str = "https://github.com/hoagio107/Arke/releases";
 
 /// Whether this Arke is one of its releases' own packages, installed with no Arke package
 /// repository set up: its package manager then never sees a new version. A distribution's own

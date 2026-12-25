@@ -295,7 +295,6 @@ impl Explorer {
                 .map_or_default(|target| target.to_string()),
             Col::Dimensions => self.dimensions_text(entry).to_string(),
             Col::DateTaken => self.date_taken_text(entry).to_string(),
-            Col::Duration => self.duration_text(entry).to_string(),
             Col::CloudStatus => self.cloud_status_text(entry).to_string(),
             Col::Length => self.length_text(entry).to_string(),
             Col::Bitrate => self.bitrate_text(entry).to_string(),

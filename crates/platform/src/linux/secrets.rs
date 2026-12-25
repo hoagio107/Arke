@@ -37,7 +37,7 @@ const SESSION_IFACE: &str = "org.freedesktop.Secret.Session";
 const DEFAULT_COLLECTION: &str = "/org/freedesktop/secrets/aliases/default";
 
 /// The schema Arke's items are marked with, as libsecret names schemas.
-pub const SCHEMA: &str = "io.github.koimsurai.Arke.Password";
+pub const SCHEMA: &str = "io.github.hoagio107.Foldy.Password";
 
 /// How long the keyring's unlock dialog waits for the user.
 const PROMPT_WAIT: Duration = Duration::from_mins(2);

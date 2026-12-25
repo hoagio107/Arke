@@ -277,7 +277,7 @@ pub fn windows_apps_path() -> Option<PathBuf> {
         return Some(PathBuf::from(dir).join(WINDOWS_APPS_FILE));
     }
     std::env::var_os("LOCALAPPDATA")
-        .map(|base| PathBuf::from(base).join("Arke").join(WINDOWS_APPS_FILE))
+        .map(|base| PathBuf::from(base).join("Foldy").join(WINDOWS_APPS_FILE))
 }
 
 /// Whether `text` (contents of [`WINDOWS_APPS_FILE`]) lists executable name `exe`.

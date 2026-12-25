@@ -17,14 +17,17 @@ use windows::Win32::Foundation::{
     WAIT_OBJECT_0,
 };
 use windows::Win32::Security::Authorization::{
-    ConvertSidToStringSidW, ConvertStringSecurityDescriptorToSecurityDescriptorW, SDDL_REVISION_1,
+    ConvertSidToStringSidW, ConvertStringSecurityDescriptorToSecurityDescriptorW,
+    GetNamedSecurityInfoW, SDDL_REVISION_1, SE_FILE_OBJECT,
 };
 use windows::Win32::Security::{
-    GetTokenInformation, PSECURITY_DESCRIPTOR, SECURITY_ATTRIBUTES, TOKEN_QUERY, TOKEN_USER,
-    TokenUser,
+    GetTokenInformation, IsWellKnownSid, OWNER_SECURITY_INFORMATION, PSECURITY_DESCRIPTOR, PSID,
+    SECURITY_ATTRIBUTES, TOKEN_ELEVATION, TOKEN_QUERY, TOKEN_USER, TokenElevation, TokenUser,
+    WinBuiltinAdministratorsSid, WinLocalSystemSid,
 };
 use windows::Win32::Storage::FileSystem::{
-    FILE_FLAG_FIRST_PIPE_INSTANCE, FILE_FLAG_OVERLAPPED, PIPE_ACCESS_DUPLEX, ReadFile, WriteFile,
+    FILE_ATTRIBUTE_REPARSE_POINT, FILE_FLAG_FIRST_PIPE_INSTANCE, FILE_FLAG_OVERLAPPED,
+    GetFileAttributesW, INVALID_FILE_ATTRIBUTES, PIPE_ACCESS_DUPLEX, ReadFile, WriteFile,
 };
 use windows::Win32::System::IO::{CancelIoEx, GetOverlappedResult, OVERLAPPED};
 use windows::Win32::System::LibraryLoader::{
@@ -400,6 +403,112 @@ fn read_frame<T: serde::de::DeserializeOwned>(pipe: HANDLE, event: HANDLE) -> Op
     serde_json::from_slice(&body).ok()
 }
 
+/// Windows TrustedInstaller well-known service SID.
+const TRUSTED_INSTALLER_SID: &str =
+    "S-1-5-80-956008885-3418522649-1831038044-1853292631-2271478464";
+
+/// Returns `true` when the host process runs with an elevated (Administrator) token.
+fn is_process_elevated() -> bool {
+    let mut token = HANDLE::default();
+    // SAFETY: `GetCurrentProcess` returns a pseudo-handle that does not need closing.
+    let process = unsafe { GetCurrentProcess() };
+    // SAFETY: `token` is a valid out pointer; closed via `OwnedHandle` below.
+    if unsafe { OpenProcessToken(process, TOKEN_QUERY, &raw mut token) }.is_err() {
+        return false;
+    }
+    let token = OwnedHandle(token);
+    let mut elevation = TOKEN_ELEVATION::default();
+    let mut len = 0u32;
+    // SAFETY: `elevation` is a valid buffer of `size_of::<TOKEN_ELEVATION>()` bytes.
+    let ok = unsafe {
+        GetTokenInformation(
+            token.0,
+            TokenElevation,
+            Some((&raw mut elevation).cast()),
+            size_of::<TOKEN_ELEVATION>() as u32,
+            &raw mut len,
+        )
+    }
+    .is_ok();
+    ok && elevation.TokenIsElevated != 0
+}
+
+/// Verifies `path` is not a reparse point / junction and is owned by `Administrators`, `SYSTEM`,
+/// or `TrustedInstaller`, preventing an elevated process from executing a user-writable binary.
+fn is_admin_owned_path(path: &Path) -> bool {
+    let wide = HSTRING::from(path.as_os_str());
+    // SAFETY: `wide` is a NUL-terminated UTF-16 string.
+    let attrs = unsafe { GetFileAttributesW(&wide) };
+    if attrs == INVALID_FILE_ATTRIBUTES || (attrs & FILE_ATTRIBUTE_REPARSE_POINT.0) != 0 {
+        return false;
+    }
+    let mut owner = PSID::default();
+    let mut sd = PSECURITY_DESCRIPTOR::default();
+    // SAFETY: `wide` is a valid path; `sd` is freed via `SecurityDescriptor` below.
+    let status = unsafe {
+        GetNamedSecurityInfoW(
+            &wide,
+            SE_FILE_OBJECT,
+            OWNER_SECURITY_INFORMATION,
+            Some(&raw mut owner),
+            None,
+            None,
+            None,
+            &raw mut sd,
+        )
+    };
+    if status.is_err() || sd.0.is_null() {
+        return false;
+    }
+    let _sd_guard = SecurityDescriptor(sd);
+    if owner.0.is_null() {
+        return false;
+    }
+    // SAFETY: `owner` points into `sd`, which stays alive for the rest of this function.
+    let is_builtin_admin = unsafe { IsWellKnownSid(owner, WinBuiltinAdministratorsSid) }.as_bool();
+    // SAFETY: `owner` points into `sd`, which stays alive for the rest of this function.
+    let is_system = unsafe { IsWellKnownSid(owner, WinLocalSystemSid) }.as_bool();
+    if is_builtin_admin || is_system {
+        return true;
+    }
+    let mut text = PWSTR::null();
+    // SAFETY: `owner` is valid; `text` is freed via `Owned`.
+    if unsafe { ConvertSidToStringSidW(owner, &raw mut text) }.is_err() {
+        return false;
+    }
+    // SAFETY: `ConvertSidToStringSidW` allocated `text` with `LocalAlloc`.
+    let owned_text = unsafe { Owned::new(HLOCAL(text.0.cast())) };
+    // SAFETY: `text` is a valid NUL-terminated UTF-16 string while `owned_text` is alive.
+    let sid = unsafe { text.to_string() }.ok();
+    drop(owned_text);
+    sid.as_deref() == Some(TRUSTED_INSTALLER_SID)
+}
+
+/// Resolves `arke.exe` for `pick`, enforcing the admin-ownership boundary when elevated.
+fn resolve_picker_exe(dir: &Path) -> Option<PathBuf> {
+    if is_process_elevated() {
+        // Security boundary: an elevated process must NEVER follow a sidecar file pointing to a
+        // user-writable binary. Only launch a sibling `arke.exe` inside an admin-owned directory.
+        let candidate = dir.join("arke.exe");
+        if candidate.is_file() && is_admin_owned_path(dir) && is_admin_owned_path(&candidate) {
+            return Some(candidate);
+        }
+        crate::log(&format!(
+            "pick: refusing untrusted exe from elevated process in {}",
+            dir.display()
+        ));
+        return None;
+    }
+    Some(dir.join("arke.exe"))
+        .filter(|p| p.exists())
+        .or_else(|| {
+            std::fs::read_to_string(dir.join(EXE_SIDECAR_FILE))
+                .ok()
+                .map(|s| PathBuf::from(s.trim()))
+                .filter(|p| p.exists())
+        })
+}
+
 /// Sends `req` to `arke.exe --pick <pipe>`, handles live picker events on the calling STA thread
 /// via `on_event`, and waits for the final [`Response`].
 /// Returns `None` if Arke cannot be reached or fails, signaling the caller to fall back to
@@ -419,15 +528,7 @@ pub(crate) fn pick(
     );
 
     let dir = own_dir()?;
-    let exe = Some(dir.join("arke.exe"))
-        .filter(|p| p.exists())
-        .or_else(|| {
-            std::fs::read_to_string(dir.join(EXE_SIDECAR_FILE))
-                .ok()
-                .map(|s| PathBuf::from(s.trim()))
-                .filter(|p| p.exists())
-        });
-    let Some(exe) = exe else {
+    let Some(exe) = resolve_picker_exe(&dir) else {
         crate::log(&format!("pick: no arke.exe found from {}", dir.display()));
         return None;
     };

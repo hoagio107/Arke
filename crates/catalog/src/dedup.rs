@@ -16,6 +16,7 @@ use std::io::{Read as _, Seek as _, SeekFrom};
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, AtomicU64, AtomicUsize, Ordering};
 
+use crate::offline::is_symlink_or_junction;
 use crate::store::{modified_unix, normalize_path};
 
 /// Sample window size (16 KiB) read at head, middle, and tail during Stage 2.
@@ -365,7 +366,7 @@ fn walk_candidates(
             let Ok(ft) = entry.file_type() else {
                 continue;
             };
-            if ft.is_symlink() {
+            if is_symlink_or_junction(&ft) {
                 continue;
             }
             let name = entry.file_name();

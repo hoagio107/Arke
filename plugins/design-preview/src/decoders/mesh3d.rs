@@ -475,7 +475,8 @@ fn read_glb_vec3(
     let mut out = Vec::with_capacity(count.min(MAX_TRIANGLES * 3));
     for i in 0..count {
         let off = i.checked_mul(step)?;
-        let chunk = slice.get(off..off + 12)?;
+        let end = off.checked_add(12)?;
+        let chunk = slice.get(off..end)?;
         out.push(read_vec3_le(chunk));
     }
     Some(out)
@@ -501,11 +502,13 @@ fn read_glb_indices(
         let idx = match comp_type {
             5121 => usize::from(*slice.get(off)?),
             5123 => {
-                let b = slice.get(off..off + 2)?;
+                let end = off.checked_add(2)?;
+                let b = slice.get(off..end)?;
                 usize::from(u16::from_le_bytes([b[0], b[1]]))
             }
             5125 => {
-                let b = slice.get(off..off + 4)?;
+                let end = off.checked_add(4)?;
+                let b = slice.get(off..end)?;
                 u32::from_le_bytes([b[0], b[1], b[2], b[3]]) as usize
             }
             _ => return None,

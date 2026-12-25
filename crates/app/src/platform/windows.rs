@@ -176,16 +176,16 @@ fn start_menu_programs(appdata: &std::path::Path) -> PathBuf {
         .join("Programs")
 }
 
-/// Path of Arke's shortcut in the Startup folder ("Start when I sign in to Windows").
+/// Path of Foldy's shortcut in the Startup folder ("Start when I sign in to Windows").
 pub(crate) fn autostart_shortcut(appdata: &std::path::Path) -> PathBuf {
     start_menu_programs(appdata)
         .join("Startup")
-        .join("Arke.lnk")
+        .join("Foldy.lnk")
 }
 
-/// Path of Arke's Start menu shortcut.
+/// Path of Foldy's Start menu shortcut.
 pub(crate) fn start_menu_shortcut(appdata: &std::path::Path) -> PathBuf {
-    start_menu_programs(appdata).join("Arke.lnk")
+    start_menu_programs(appdata).join("Foldy.lnk")
 }
 
 fn appdata() -> Result<PathBuf, ShellError> {
@@ -3793,11 +3793,11 @@ mod tests {
     #[test]
     fn arke_temp_copies_are_not_recorded_as_recent() {
         let temp = Path::new(r"C:\Users\u\AppData\Local\Temp");
-        assert!(in_arke_temp(&temp.join(r"Arke\remote\h\a.txt"), temp));
-        assert!(in_arke_temp(&temp.join(r"ARKE\Remote\a.txt"), temp));
+        assert!(in_arke_temp(&temp.join(r"Foldy\remote\h\a.txt"), temp));
+        assert!(in_arke_temp(&temp.join(r"FOLDY\Remote\a.txt"), temp));
         assert!(in_arke_temp(&temp.join(r"Arke drops\1\a.txt"), temp));
         assert!(!in_arke_temp(&temp.join("a.txt"), temp));
-        assert!(!in_arke_temp(&temp.join(r"Arkeology\a.txt"), temp));
+        assert!(!in_arke_temp(&temp.join(r"Foldyology\a.txt"), temp));
         assert!(!in_arke_temp(Path::new(r"C:\Docs\a.txt"), temp));
     }
 

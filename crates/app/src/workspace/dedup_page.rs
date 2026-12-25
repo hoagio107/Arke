@@ -452,6 +452,7 @@ impl DedupView {
                             .size(ButtonSize::Regular)
                             .variant(ButtonVariant::Subtle)
                             .icon(Icon::Close)
+                            .key_stop()
                             .on_click(cx.listener(|this, _: &ClickEvent, _, cx| {
                                 this.stop_scan(cx);
                             }))
@@ -460,6 +461,7 @@ impl DedupView {
                             .size(ButtonSize::Regular)
                             .variant(ButtonVariant::Primary)
                             .icon(Icon::Refresh)
+                            .key_stop()
                             .on_click(cx.listener(|this, _: &ClickEvent, _, cx| {
                                 this.start_scan(cx);
                             }))
@@ -467,6 +469,7 @@ impl DedupView {
                     .child(
                         IconButton::new("dedup-close", Icon::Close, t!("window.close"))
                             .size(IconButtonSize::Medium)
+                            .key_stop()
                             .on_click(cx.listener(|_, _: &ClickEvent, _, cx| {
                                 cx.emit(DedupPageEvent::Close);
                             })),
@@ -500,6 +503,7 @@ impl DedupView {
                         Button::new(("dedup-type", ix), dedup_type_label(kind))
                             .size(ButtonSize::Small)
                             .icon(dedup_type_icon(kind))
+                            .key_stop()
                             .variant(if active {
                                 ButtonVariant::Primary
                             } else {
@@ -525,6 +529,7 @@ impl DedupView {
                                 .size(ButtonSize::Small)
                                 .icon(Icon::Clock)
                                 .variant(ButtonVariant::Subtle)
+                                .key_stop()
                                 .on_click(cx.listener(|this, _: &ClickEvent, _, cx| {
                                     this.apply_rule(&KeepRule::Newest, cx);
                                 })),
@@ -534,6 +539,7 @@ impl DedupView {
                                 .size(ButtonSize::Small)
                                 .icon(Icon::History)
                                 .variant(ButtonVariant::Subtle)
+                                .key_stop()
                                 .on_click(cx.listener(|this, _: &ClickEvent, _, cx| {
                                     this.apply_rule(&KeepRule::Oldest, cx);
                                 })),
@@ -543,6 +549,7 @@ impl DedupView {
                                 .size(ButtonSize::Small)
                                 .icon(Icon::Folder)
                                 .variant(ButtonVariant::Subtle)
+                                .key_stop()
                                 .on_click(cx.listener(|this, _: &ClickEvent, _, cx| {
                                     this.apply_rule(&KeepRule::ShortestPath, cx);
                                 })),
@@ -556,6 +563,7 @@ impl DedupView {
                             .icon(Icon::Trash)
                             .variant(ButtonVariant::Danger)
                             .disabled(sel_count == 0 || self.deleting)
+                            .key_stop()
                             .on_click(cx.listener(
                                 |this, _: &ClickEvent, window, cx| {
                                     this.recycle_selected(window, cx);
@@ -690,6 +698,7 @@ impl DedupView {
             .hover(|s| s.bg(theme::wash()))
             .child(
                 Checkbox::new(("dedup-cb", ix), name.clone(), checked)
+                    .key_stop()
                     .child(div())
                     .on_toggle(move |_, _, cx| {
                         let _ = weak.update(cx, |this, cx| {
@@ -729,6 +738,7 @@ impl DedupView {
                     .size(ButtonSize::Small)
                     .icon(Icon::Folder)
                     .variant(ButtonVariant::Quiet)
+                    .key_stop()
                     .on_click(cx.listener(move |_, _: &ClickEvent, _, cx| {
                         cx.emit(DedupPageEvent::Reveal(reveal_path.clone()));
                     })),
@@ -807,14 +817,25 @@ impl Render for DedupView {
             .child(self.render_header(&status_line, cx))
             .child(self.render_toolbar(cx))
             .when_some(self.notice.clone(), |d, notice| {
+                use crate::a11y::A11yExt as _;
                 d.child(
                     div()
+                        .id("dedup-notice")
+                        .a11y_live(gpui::Role::Alert, notice.clone())
                         .flex_none()
+                        .flex()
+                        .items_center()
+                        .gap(theme::s_8())
                         .px(theme::s_16())
                         .py(theme::s_8())
                         .bg(theme::danger_surface())
                         .text_size(theme::fs_12())
                         .text_color(theme::text())
+                        .child(crate::assets::tinted(
+                            Icon::Warning,
+                            theme::icon_sm(),
+                            theme::danger(),
+                        ))
                         .child(notice),
                 )
             })
