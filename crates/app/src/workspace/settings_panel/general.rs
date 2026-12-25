@@ -1,3 +1,7 @@
+// Copyright (C) 2026 Koimsurai
+// SPDX-License-Identifier: AGPL-3.0-only
+// Additional terms under section 7 of the license: see NOTICE.
+
 //! Settings › General: the language, how Arke starts and stays in the background (`startup.rs`
 //! draws those), and the settings' own data: the backup and "Reset all" (`reset.rs`). The
 //! portable copy's note heads this page and Integration.
@@ -7,7 +11,7 @@ use std::borrow::Cow;
 use gpui::{AnyElement, Context, div, prelude::*};
 use rust_i18n::t;
 
-use super::rows::{card, choice, expander};
+use super::rows::{card, choice, expander, readable};
 use super::{Page, SettingsPanel, backup};
 use crate::assets::Icon;
 use crate::settings::Language;
@@ -47,7 +51,7 @@ pub(super) fn portable_note(_: &Page<'_>, _: &mut Context<SettingsPanel>) -> Any
         .px(theme::s_4())
         .text_size(theme::fs_12())
         .text_color(theme::text_subtle())
-        .child(t!("settings.portable").to_string())
+        .child(readable(t!("settings.portable").into_owned()))
         .into_any_element()
 }
 

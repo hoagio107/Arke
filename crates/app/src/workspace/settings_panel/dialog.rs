@@ -1,3 +1,7 @@
+// Copyright (C) 2026 hoagio107 (Arke Fork)
+// SPDX-License-Identifier: AGPL-3.0-only
+// Additional terms under section 7 of the license: see NOTICE.
+
 //! Settings rows for Windows' Open / Save file dialog replacement (`arke_dialog.dll`).
 
 use gpui::{AnyElement, ClickEvent, Context, Entity, Window, div, prelude::*};

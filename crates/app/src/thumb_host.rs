@@ -1,3 +1,7 @@
+// Copyright (C) 2026 Koimsurai
+// SPDX-License-Identifier: AGPL-3.0-only
+// Additional terms under section 7 of the license: see NOTICE.
+
 //! Video thumbnails and audio files' cover art come from Windows (`IShellItemImageFactory`, the
 //! thumbnails File Explorer shows) and are asked for in a separate process, `arke.exe
 //! --thumb-host`, as are their details (frame size, length, bitrate) from the property system.
@@ -18,9 +22,9 @@
 //! Transport is one JSON message per line over stdin/stdout; the picture comes back compressed
 //! ([`arke_core::thumb_cache::encode`]) as hex. Only Arke's background loader thread talks to it.
 
-use std::io::{BufRead, BufReader, Write};
+use std::io::{BufRead, Write};
 use std::path::{Path, PathBuf};
-use std::process::{Child, ChildStdin, Command, Stdio};
+use std::process::{Child, ChildStdin, Command};
 use std::sync::OnceLock;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::{Duration, Instant};
@@ -30,6 +34,7 @@ use arke_core::thumbs::Thumbnail;
 use parking_lot::Mutex;
 use serde::{Deserialize, Serialize};
 
+use crate::host_pipe;
 use crate::shell::CloudThumb;
 
 /// Starts arke.exe as a thumbnail host only: no window, no tray, no settings.
@@ -388,11 +393,32 @@ fn ask(
     let picture = reply
         .and_then(|reply| reply.picture)
         .and_then(|hex| picture_of(&hex));
-    if picture.is_none() {
+    let case = gave_up_note(kind, path, None).0;
+    if picture.is_some() {
+        MADE_PICTURES.first(&case);
+    } else {
         note_gave_up(kind, path, why.as_deref());
+        // A type that gave pictures earlier in this run and now gives none: the host or the
+        // component it loaded may have stopped working (an extension updated under it), which
+        // only a new host cures. Said once per type, so the next report can tell it from a file
+        // that simply has no picture.
+        if MADE_PICTURES.has(&case) && NO_LONGER_MADE.first(&case) {
+            log::info!(
+                "thumbnail: {case} made pictures earlier in this run but none for {} now; \
+                 the thumbnail host may need restarting (gave up: {})",
+                path.display(),
+                why.as_deref()
+                    .unwrap_or("it gave no answer (stalled or crashed)")
+            );
+        }
     }
     Ok(picture)
 }
+
+/// Cases ([`gave_up_note`]) that made a picture in this run.
+static MADE_PICTURES: arke_core::once::Seen = arke_core::once::Seen::new();
+/// Cases that made pictures and then none, already logged in this run.
+static NO_LONGER_MADE: arke_core::once::Seen = arke_core::once::Seen::new();
 
 /// Whether Windows is known to have no PDF component in this run: it is asked for no more PDFs.
 static PDF_MISSING: AtomicBool = AtomicBool::new(false);
@@ -525,23 +551,11 @@ fn exchange(
 /// The command that starts a host: this exe with [`HOST_ARG`]; in tests the test binary running
 /// only `tests::host_child`.
 fn host_command() -> std::io::Result<Command> {
-    let exe = std::env::current_exe()?;
-    let mut command = Command::new(exe);
-    if cfg!(test) {
-        command
-            .args([
-                "thumb_host::tests::host_child",
-                "--exact",
-                "--ignored",
-                "--nocapture",
-                "--test-threads",
-                "1",
-            ])
-            .env("ARKE_THUMB_HOST_CHILD", "1");
-    } else {
-        command.arg(HOST_ARG);
-    }
-    Ok(command)
+    const STAND_IN: host_pipe::StandIn = host_pipe::StandIn {
+        test: "thumb_host::tests::host_child",
+        env: "ARKE_THUMB_HOST_CHILD",
+    };
+    host_pipe::host_command(&[HOST_ARG], &STAND_IN)
 }
 
 /// Tests: makes starting a host fail, as on a machine that blocks child processes.
@@ -558,30 +572,14 @@ fn spawn() -> std::io::Result<Host> {
         return Err(std::io::Error::other("blocked (test)"));
     }
     let mut command = host_command()?;
-    command
-        .stdin(Stdio::piped())
-        .stdout(Stdio::piped())
-        .stderr(Stdio::null());
     let mut child = crate::platform::sys::as_background_helper(&mut command).spawn()?;
     crate::platform::sys::end_with_arke(&child);
     let (Some(stdin), Some(stdout)) = (child.stdin.take(), child.stdout.take()) else {
         let _ = child.kill();
         return Err(std::io::Error::other("no pipes to the thumbnail host"));
     };
-    let (tx, replies) = flume::unbounded::<Reply>();
-    std::thread::Builder::new()
-        .name("thumb-host-read".into())
-        .spawn(move || {
-            for line in BufReader::new(stdout).lines() {
-                let Ok(line) = line else { break };
-                // Anything else on the line (the test harness's own output) is skipped.
-                if let Ok(reply) = serde_json::from_str::<Reply>(&line)
-                    && tx.send(reply).is_err()
-                {
-                    break;
-                }
-            }
-        })?;
+    // Anything else on a line (the test harness's own output) is skipped.
+    let replies = host_pipe::read_replies::<Reply, _>(stdout, "thumb-host-read")?;
     Ok(Host {
         child,
         stdin,

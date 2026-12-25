@@ -1,3 +1,7 @@
+// Copyright (C) 2026 hoagio107 (Arke Fork)
+// SPDX-License-Identifier: AGPL-3.0-only
+// Additional terms under section 7 of the license: see NOTICE.
+
 //! Persistent user catalog: cross-folder color tags, per-file notes, manual collections, and
 //! smart saved-query folders (`%APPDATA%\Arke\catalog.json`).
 

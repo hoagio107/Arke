@@ -1,3 +1,7 @@
+// Copyright (C) 2026 Koimsurai
+// SPDX-License-Identifier: AGPL-3.0-only
+// Additional terms under section 7 of the license: see NOTICE.
+
 //! A folder's properties in one request (#1009).
 //!
 //! Asked one object at a time, a phone answers in some tens of milliseconds each: a camera folder
@@ -33,7 +37,7 @@ use windows::Win32::System::Com::{CLSCTX_INPROC_SERVER, CoCreateInstance};
 use windows::Win32::System::Variant::VT_LPWSTR;
 use windows::core::{GUID, HRESULT, Interface as _, PWSTR, Ref, implement};
 
-use super::{Child, child_from, text_value};
+use super::{Child, Pulse, child_from, text_value};
 
 /// Folders with fewer objects than this are asked one by one: as fast, and it works everywhere.
 pub(super) const WORTH_IT: usize = 16;
@@ -125,6 +129,7 @@ pub(super) fn children(
     properties: &IPortableDeviceProperties,
     keys: &IPortableDeviceKeyCollection,
     ids: &[String],
+    pulse: &Pulse,
 ) -> Option<HashMap<String, Child>> {
     let bulk: IPortableDevicePropertiesBulk = properties.cast().ok()?;
     let (tx, rx) = flume::unbounded();
@@ -142,6 +147,7 @@ pub(super) fn children(
     loop {
         match rx.recv_timeout(SILENCE) {
             Ok(Sent::Objects(objects)) => {
+                pulse.beat();
                 found.extend(objects.into_iter().map(|o| (o.id.clone(), o)));
             }
             Ok(Sent::End(status)) => {

@@ -1,3 +1,7 @@
+// Copyright (C) 2026 Koimsurai
+// SPDX-License-Identifier: AGPL-3.0-only
+// Additional terms under section 7 of the license: see NOTICE.
+
 //! Drives that come or go without the system saying so (#1782).
 //!
 //! Windows sends a notice for most drives (`platform/src/windows/devnotify.rs`), but not for all:
@@ -59,6 +63,15 @@ pub(crate) fn dismounted(shell: &Arc<dyn Shell>, cx: &mut App) {
         }
     })
     .detach();
+}
+
+/// Arke ejected a drive, or tried to: its letter may go without the system saying so (a drive a
+/// program provides, such as a virtual disc drive, sends no removal notice that Arke is told of),
+/// so the drives are read at once and once more after the letter had time to go. Done for a failed
+/// eject too: the program that holds the drive may let go of it a moment later.
+pub(crate) fn ejected(shell: &Arc<dyn Shell>, cx: &mut App) {
+    check(shell, cx);
+    dismounted(shell, cx);
 }
 
 /// Reads the drives and follows what changed, or notes that it is wanted when one runs or ended
@@ -129,15 +142,26 @@ fn look_later(shell: &Arc<dyn Shell>, wait: Duration, cx: &mut App) {
     .detach();
 }
 
+/// Whether a drive of this kind ([`Shell::drives_now`]) can be read: a mapped drive Windows
+/// remembers but hasn't connected is listed, and has no root yet (#1972).
+const fn has_root(kind: u32) -> bool {
+    kind > 1
+}
+
 /// The drives were `before` and are `now`.
 fn follow(before: &[(PathBuf, u32)], now: &[(PathBuf, u32)], told: bool, cx: &mut App) {
     if before == now {
         return;
     }
+    // One that is still listed but no longer connected is gone for the tabs on it. One that wasn't
+    // connected had none but those that say so, and they stay.
     let gone: Vec<&PathBuf> = before
         .iter()
+        .filter(|(root, kind)| {
+            let there = now.iter().find(|(there, _)| there == root);
+            has_root(*kind) && !there.is_some_and(|(_, kind)| has_root(*kind))
+        })
         .map(|(root, _)| root)
-        .filter(|root| !now.iter().any(|(there, _)| there == *root))
         .collect();
     log::info!(
         "the drives changed (notice: {told}): {} now, gone: {gone:?}",

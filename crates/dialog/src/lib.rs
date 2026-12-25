@@ -1,3 +1,7 @@
+// Copyright (C) 2026 hoagio107 (Arke Fork)
+// SPDX-License-Identifier: AGPL-3.0-only
+// Additional terms under section 7 of the license: see NOTICE.
+
 //! Arke as Windows' Open / Save dialog: a lightweight COM proxy DLL registered per user (`HKCU`)
 //! for `CLSID_FileOpenDialog` and `CLSID_FileSaveDialog`.
 //!

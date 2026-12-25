@@ -1,3 +1,7 @@
+// Copyright (C) 2026 hoagio107 (Arke Fork)
+// SPDX-License-Identifier: AGPL-3.0-only
+// Additional terms under section 7 of the license: see NOTICE.
+
 //! Cross-platform facade for resolving Windows `shell:<Name>` URIs and `knownfolder:{GUID}`
 //! references (no-op returning `None` on non-Windows).
 

@@ -34,7 +34,7 @@ Renderizado pela GPU, escrito em Rust, um único exe pequeno.</p>
 | **Instalador** | [arke-setup.exe](https://github.com/Koimsurai/Arke/releases/latest/download/arke-setup.exe) | [arke-arm64-setup.exe](https://github.com/Koimsurai/Arke/releases/latest/download/arke-arm64-setup.exe) |
 | **Portátil** | [arke.exe](https://github.com/Koimsurai/Arke/releases/latest/download/arke.exe) | [arke-arm64.exe](https://github.com/Koimsurai/Arke/releases/latest/download/arke-arm64.exe) |
 
-Não sabe qual escolher? A maioria dos PCs é x64.
+Não sabe qual escolher? A maioria dos PCs é x64. É necessário o Windows 10 versão 1809, o Windows Server 2019 ou mais recente.
 
 [Todas as versões](https://github.com/Koimsurai/Arke/releases) · [Scoop](#instalação) · [Prévia para Linux](#prévia-para-linux)
 
@@ -319,5 +319,9 @@ vez que vir um duplo. O nome também é uma homenagem ao navegador Arc.
 
 [AGPL-3.0](LICENSE). Os avisos de terceiros estão em [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md),
 e os textos de licença das dependências em [THIRD_PARTY_LICENSES.md](THIRD_PARTY_LICENSES.md).
+
+Você pode fazer um fork do Arke e modificá-lo. Se publicar uma versão modificada, mantenha o aviso de
+copyright, diga que ela foi modificada e dê a ela nome e logotipo próprios: veja [NOTICE](NOTICE) e
+[TRADEMARK.md](TRADEMARK.md).
 
 Copyright © 2026 Koimsurai ([NOTICE](NOTICE))

@@ -18,6 +18,8 @@ catalog.tags:
   it: "Tag"
   pl: "Tagi"
   uk: "Теги"
+  cs: "Štítky"
+  sk: "Štítky"
 
 catalog.new_tag:
   en: "New tag…"
@@ -35,6 +37,8 @@ catalog.new_tag:
   it: "Nuovo tag…"
   pl: "Nowy tag…"
   uk: "Новий тег…"
+  cs: "Nový štítek…"
+  sk: "Nový štítok…"
 
 catalog.new_tag_title:
   en: "Create tag"
@@ -52,6 +56,8 @@ catalog.new_tag_title:
   it: "Crea tag"
   pl: "Utwórz tag"
   uk: "Створити тег"
+  cs: "Vytvořit štítek"
+  sk: "Vytvoriť štítok"
 
 catalog.tag_name_placeholder:
   en: "Tag name"
@@ -69,6 +75,8 @@ catalog.tag_name_placeholder:
   it: "Nome tag"
   pl: "Nazwa tagu"
   uk: "Назва тегу"
+  cs: "Název štítku"
+  sk: "Názov štítku"
 
 catalog.no_tags:
   en: "No tags yet"
@@ -86,6 +94,8 @@ catalog.no_tags:
   it: "Nessun tag"
   pl: "Brak tagów"
   uk: "Тегів ще немає"
+  cs: "Zatím žádné štítky"
+  sk: "Zatiaľ žiadne štítky"
 
 catalog.delete_tag:
   en: "Delete tag"
@@ -103,6 +113,8 @@ catalog.delete_tag:
   it: "Elimina tag"
   pl: "Usuń tag"
   uk: "Видалити тег"
+  cs: "Smazat štítek"
+  sk: "Odstrániť štítok"
 
 catalog.remove_tag:
   en: "Remove tag"
@@ -120,6 +132,8 @@ catalog.remove_tag:
   it: "Rimuovi tag"
   pl: "Odepnij tag"
   uk: "Зняти тег"
+  cs: "Odebrat štítek"
+  sk: "Odobrať štítok"
 
 catalog.add_tag:
   en: "Add tag"
@@ -137,6 +151,8 @@ catalog.add_tag:
   it: "Aggiungi tag"
   pl: "Dodaj tag"
   uk: "Додати тег"
+  cs: "Přidat štítek"
+  sk: "Pridať štítok"
 
 catalog.note:
   en: "Note"
@@ -154,6 +170,8 @@ catalog.note:
   it: "Nota"
   pl: "Notatka"
   uk: "Нотатка"
+  cs: "Poznámka"
+  sk: "Poznámka"
 
 catalog.edit_note:
   en: "Edit note…"
@@ -171,6 +189,8 @@ catalog.edit_note:
   it: "Modifica nota…"
   pl: "Edytuj notatkę…"
   uk: "Редагувати нотатку…"
+  cs: "Upravit poznámku…"
+  sk: "Upraviť poznámku…"
 
 catalog.note_placeholder:
   en: "Add a note for this item…"
@@ -188,6 +208,8 @@ catalog.note_placeholder:
   it: "Aggiungi una nota per questo elemento…"
   pl: "Dodaj notatkę do tego elementu…"
   uk: "Додайте нотатку для цього елемента…"
+  cs: "Přidat poznámku k této položce…"
+  sk: "Pridať poznámku k tejto položke…"
 
 catalog.save:
   en: "Save"
@@ -205,6 +227,8 @@ catalog.save:
   it: "Salva"
   pl: "Zapisz"
   uk: "Зберегти"
+  cs: "Uložit"
+  sk: "Uložiť"
 
 catalog.clear_note:
   en: "Clear"
@@ -222,6 +246,8 @@ catalog.clear_note:
   it: "Cancella"
   pl: "Wyczyść"
   uk: "Очистити"
+  cs: "Vymazat"
+  sk: "Vymazať"
 
 catalog.collections:
   en: "Collections"
@@ -239,6 +265,8 @@ catalog.collections:
   it: "Raccolte"
   pl: "Kolekcje"
   uk: "Колекції"
+  cs: "Kolekce"
+  sk: "Kolekcie"
 
 catalog.new_collection:
   en: "New collection…"
@@ -256,6 +284,8 @@ catalog.new_collection:
   it: "Nuova raccolta…"
   pl: "Nowa kolekcja…"
   uk: "Нова колекція…"
+  cs: "Nová kolekce…"
+  sk: "Nová kolekcia…"
 
 catalog.new_smart_folder:
   en: "New smart folder…"
@@ -273,6 +303,8 @@ catalog.new_smart_folder:
   it: "Nuova cartella smart…"
   pl: "Nowy folder inteligentny…"
   uk: "Нова розумна папка…"
+  cs: "Nová chytrá složka…"
+  sk: "Nový inteligentný priečinok…"
 
 catalog.add_to_collection:
   en: "Add to collection"
@@ -290,6 +322,8 @@ catalog.add_to_collection:
   it: "Aggiungi alla raccolta"
   pl: "Dodaj do kolekcji"
   uk: "Додати до колекції"
+  cs: "Přidat do kolekce"
+  sk: "Pridať do kolekcie"
 
 catalog.remove_from_collection:
   en: "Remove from collection"
@@ -307,6 +341,8 @@ catalog.remove_from_collection:
   it: "Rimuovi dalla raccolta"
   pl: "Usuń z kolekcji"
   uk: "Вилучити з колекції"
+  cs: "Odebrat z kolekce"
+  sk: "Odobrať z kolekcie"
 
 catalog.delete_collection:
   en: "Delete collection"
@@ -324,6 +360,8 @@ catalog.delete_collection:
   it: "Elimina raccolta"
   pl: "Usuń kolekcję"
   uk: "Видалити колекцію"
+  cs: "Smazat kolekci"
+  sk: "Odstrániť kolekciu"
 
 catalog.save_shelf_as_collection:
   en: "Save shelf as collection…"
@@ -341,6 +379,8 @@ catalog.save_shelf_as_collection:
   it: "Salva scaffale come raccolta…"
   pl: "Zapisz półkę jako kolekcję…"
   uk: "Зберегти полицю як колекцію…"
+  cs: "Uložit polici jako kolekci…"
+  sk: "Uložiť policu ako kolekciu…"
 
 catalog.collection_name_placeholder:
   en: "Collection name"
@@ -358,6 +398,8 @@ catalog.collection_name_placeholder:
   it: "Nome raccolta"
   pl: "Nazwa kolekcji"
   uk: "Назва колекції"
+  cs: "Název kolekce"
+  sk: "Názov kolekcie"
 
 catalog.smart_query_placeholder:
   en: "Search query (e.g. ext:psd;jpg dm:7d)"
@@ -375,6 +417,8 @@ catalog.smart_query_placeholder:
   it: "Query di ricerca (es. ext:psd;jpg dm:7d)"
   pl: "Zapytanie wyszukiwania (np. ext:psd;jpg dm:7d)"
   uk: "Пошуковий запит (напр. ext:psd;jpg dm:7d)"
+  cs: "Vyhledávací dotaz (např. ext:psd;jpg dm:7d)"
+  sk: "Vyhľadávací dopyt (napr. ext:psd;jpg dm:7d)"
 
 catalog.smart_scope_all:
   en: "All indexed drives"
@@ -392,6 +436,8 @@ catalog.smart_scope_all:
   it: "Tutte le unità indicizzate"
   pl: "Wszystkie indeksowane dyski"
   uk: "Усі проіндексовані диски"
+  cs: "Všechny indexované jednotky"
+  sk: "Všetky indexované jednotky"
 
 catalog.smart_scope_current:
   en: "Current folder"
@@ -409,6 +455,8 @@ catalog.smart_scope_current:
   it: "Cartella corrente"
   pl: "Bieżący folder"
   uk: "Поточна папка"
+  cs: "Aktuální složka"
+  sk: "Aktuálny priečinok"
 
 catalog.create:
   en: "Create"
@@ -426,6 +474,8 @@ catalog.create:
   it: "Crea"
   pl: "Utwórz"
   uk: "Створити"
+  cs: "Vytvořit"
+  sk: "Vytvoriť"
 
 catalog.empty:
   en: "No items match"
@@ -443,6 +493,8 @@ catalog.empty:
   it: "Nessun elemento corrispondente"
   pl: "Brak pasujących elementów"
   uk: "Збігів не знайдено"
+  cs: "Žádné odpovídající položky"
+  sk: "Žiadne zodpovedajúce položky"
 
 catalog.missing_on_disk:
   en: "Missing"
@@ -460,6 +512,8 @@ catalog.missing_on_disk:
   it: "Mancante"
   pl: "Brak na dysku"
   uk: "Відсутній"
+  cs: "Chybí"
+  sk: "Chýba"
 
 catalog.reveal:
   en: "Show in folder"
@@ -477,6 +531,8 @@ catalog.reveal:
   it: "Mostra nella cartella"
   pl: "Pokaż w folderze"
   uk: "Показати в папці"
+  cs: "Zobrazit ve složce"
+  sk: "Zobraziť v priečinku"
 
 catalog.added_to_collection:
   en: "Added %{count} item(s) to “%{name}”"
@@ -494,6 +550,8 @@ catalog.added_to_collection:
   it: "Aggiunti %{count} elementi a “%{name}”"
   pl: "Dodano %{count} el. do „%{name}”"
   uk: "Додано %{count} ел. до «%{name}»"
+  cs: "Přidáno %{count} položek do „%{name}“"
+  sk: "Pridaných %{count} položiek do „%{name}“"
 
 catalog.filter_placeholder:
   en: "Filter items…"
@@ -511,6 +569,8 @@ catalog.filter_placeholder:
   it: "Filtra elementi…"
   pl: "Filtruj elementy…"
   uk: "Фільтрувати елементи…"
+  cs: "Filtrovat položky…"
+  sk: "Filtrovať položky…"
 
 inspect.colors:
   en: "Colors"
@@ -528,6 +588,8 @@ inspect.colors:
   it: "Colori"
   pl: "Kolory"
   uk: "Кольори"
+  cs: "Barvy"
+  sk: "Farby"
 
 inspect.copied_hex:
   en: "Copied %{hex}"
@@ -545,6 +607,8 @@ inspect.copied_hex:
   it: "Copiato %{hex}"
   pl: "Skopiowano %{hex}"
   uk: "Скопійовано %{hex}"
+  cs: "Zkopírováno %{hex}"
+  sk: "Skopírované %{hex}"
 
 inspect.color_mode:
   en: "Color mode"
@@ -562,6 +626,8 @@ inspect.color_mode:
   it: "Metodo colore"
   pl: "Tryb kolorów"
   uk: "Колірна модель"
+  cs: "Barevný režim"
+  sk: "Farebný režim"
 
 inspect.dpi:
   en: "Resolution"
@@ -579,6 +645,8 @@ inspect.dpi:
   it: "Risoluzione"
   pl: "Rozdzielczość"
   uk: "Роздільна здатність"
+  cs: "Rozlišení"
+  sk: "Rozlíšenie"
 
 inspect.pages:
   en: "Pages"
@@ -596,6 +664,8 @@ inspect.pages:
   it: "Pagine"
   pl: "Strony"
   uk: "Сторінки"
+  cs: "Stránky"
+  sk: "Stránky"
 
 dedup.title:
   en: "Duplicate files"
@@ -613,6 +683,8 @@ dedup.title:
   it: "File duplicati"
   pl: "Zduplikowane pliki"
   uk: "Дублікати файлів"
+  cs: "Duplicitní soubory"
+  sk: "Duplicitné súbory"
 
 dedup.find_here:
   en: "Find duplicates here…"
@@ -630,6 +702,8 @@ dedup.find_here:
   it: "Trova duplicati qui…"
   pl: "Znajdź duplikaty tutaj…"
   uk: "Знайти дублікати тут…"
+  cs: "Najít duplikáty zde…"
+  sk: "Nájsť duplikáty tu…"
 
 dedup.scan:
   en: "Scan"
@@ -647,6 +721,8 @@ dedup.scan:
   it: "Scansiona"
   pl: "Skanuj"
   uk: "Сканувати"
+  cs: "Skenovat"
+  sk: "Skenovať"
 
 dedup.stop:
   en: "Stop"
@@ -664,6 +740,8 @@ dedup.stop:
   it: "Interrompi"
   pl: "Zatrzymaj"
   uk: "Зупинити"
+  cs: "Zastavit"
+  sk: "Zastaviť"
 
 dedup.scanning:
   en: "Scanning files (%{count} checked)…"
@@ -681,6 +759,8 @@ dedup.scanning:
   it: "Scansione file (%{count} controllati)…"
   pl: "Skanowanie plików (sprawdzono %{count})…"
   uk: "Сканування файлів (перевірено %{count})…"
+  cs: "Skenování souborů (zkontrolováno %{count})…"
+  sk: "Skenovanie súborov (skontrolovaných %{count})…"
 
 dedup.hashing:
   en: "Verifying BLAKE3 hashes (%{done}/%{total})…"
@@ -698,6 +778,8 @@ dedup.hashing:
   it: "Verifica hash BLAKE3 (%{done}/%{total})…"
   pl: "Weryfikacja skrótów BLAKE3 (%{done}/%{total})…"
   uk: "Перевірка хешів BLAKE3 (%{done}/%{total})…"
+  cs: "Ověřování BLAKE3 hashů (%{done}/%{total})…"
+  sk: "Overovanie BLAKE3 hashov (%{done}/%{total})…"
 
 dedup.summary:
   en: "%{groups} duplicate groups · %{size} reclaimable"
@@ -715,6 +797,8 @@ dedup.summary:
   it: "%{groups} gruppi duplicati · %{size} recuperabili"
   pl: "%{groups} grup duplikatów · %{size} do odzyskania"
   uk: "%{groups} груп дублікатів · можна звільнити %{size}"
+  cs: "%{groups} skupin duplikátů · uvolnitelné: %{size}"
+  sk: "%{groups} skupín duplikátov · uvoľniteľné: %{size}"
 
 dedup.none_found:
   en: "No duplicate files found"
@@ -732,6 +816,8 @@ dedup.none_found:
   it: "Nessun file duplicato trovato"
   pl: "Nie znaleziono zduplikowanych plików"
   uk: "Дублікатів файлів не знайдено"
+  cs: "Nebyly nalezeny žádné duplicitní soubory"
+  sk: "Nenašli sa žiadne duplicitné súbory"
 
 dedup.keep_newest:
   en: "Keep newest"
@@ -749,6 +835,8 @@ dedup.keep_newest:
   it: "Mantieni i più recenti"
   pl: "Zachowaj najnowsze"
   uk: "Залишити найновіші"
+  cs: "Ponechat nejnovější"
+  sk: "Ponechať najnovšie"
 
 dedup.keep_oldest:
   en: "Keep oldest"
@@ -766,6 +854,8 @@ dedup.keep_oldest:
   it: "Mantieni i più vecchi"
   pl: "Zachowaj najstarsze"
   uk: "Залишити найстаріші"
+  cs: "Ponechat nejstarší"
+  sk: "Ponechať najstaršie"
 
 dedup.keep_shortest:
   en: "Keep shortest path"
@@ -783,6 +873,8 @@ dedup.keep_shortest:
   it: "Mantieni percorso più breve"
   pl: "Zachowaj najkrótszą ścieżkę"
   uk: "Залишити найкоротший шлях"
+  cs: "Ponechat nejkratší cestu"
+  sk: "Ponechať najkratšiu cestu"
 
 dedup.recycle_selected:
   en: "Move %{count} to Recycle Bin (%{size})"
@@ -800,6 +892,8 @@ dedup.recycle_selected:
   it: "Sposta %{count} nel Cestino (%{size})"
   pl: "Przenieś %{count} do Kosza (%{size})"
   uk: "Перемістити %{count} у Кошик (%{size})"
+  cs: "Přesunout %{count} do Koše (%{size})"
+  sk: "Presunúť %{count} do Koša (%{size})"
 
 dedup.type_all:
   en: "All files"
@@ -817,6 +911,8 @@ dedup.type_all:
   it: "Tutti i file"
   pl: "Wszystkie pliki"
   uk: "Усі файли"
+  cs: "Všechny soubory"
+  sk: "Všetky súbory"
 
 dedup.type_images:
   en: "Images"
@@ -834,6 +930,8 @@ dedup.type_images:
   it: "Immagini"
   pl: "Obrazy"
   uk: "Зображення"
+  cs: "Obrázky"
+  sk: "Obrázky"
 
 dedup.type_design:
   en: "Design"
@@ -851,6 +949,8 @@ dedup.type_design:
   it: "Design"
   pl: "Projekty"
   uk: "Дизайн"
+  cs: "Design"
+  sk: "Dizajn"
 
 dedup.type_videos:
   en: "Videos"
@@ -868,6 +968,8 @@ dedup.type_videos:
   it: "Video"
   pl: "Wideo"
   uk: "Відео"
+  cs: "Videa"
+  sk: "Videá"
 
 dedup.type_documents:
   en: "Documents"
@@ -885,6 +987,8 @@ dedup.type_documents:
   it: "Documenti"
   pl: "Dokumenty"
   uk: "Документи"
+  cs: "Dokumenty"
+  sk: "Dokumenty"
 
 dedup.type_archives:
   en: "Archives"
@@ -902,6 +1006,8 @@ dedup.type_archives:
   it: "Archivi"
   pl: "Archiwa"
   uk: "Архіви"
+  cs: "Archivy"
+  sk: "Archívy"
 
 offline.drives:
   en: "Offline drives"
@@ -919,6 +1025,8 @@ offline.drives:
   it: "Unità offline"
   pl: "Dyski offline"
   uk: "Офлайн-диски"
+  cs: "Offline disky"
+  sk: "Offline disky"
 
 offline.save_snapshot:
   en: "Save offline snapshot"
@@ -936,6 +1044,8 @@ offline.save_snapshot:
   it: "Salva istantanea offline"
   pl: "Zapisz migawkę offline"
   uk: "Зберегти офлайн-знімок"
+  cs: "Uložit offline snímek"
+  sk: "Uložiť offline snímku"
 
 offline.snapshot_saved:
   en: "Saved offline snapshot of %{name} (%{files} files)"
@@ -953,6 +1063,8 @@ offline.snapshot_saved:
   it: "Istantanea offline di %{name} salvata (%{files} file)"
   pl: "Zapisano migawkę offline dysku %{name} (%{files} plików)"
   uk: "Збережено офлайн-знімок %{name} (%{files} файлів)"
+  cs: "Offline snímek %{name} uložen (%{files} souborů)"
+  sk: "Offline snímka %{name} uložená (%{files} súborov)"
 
 offline.snapshot_failed:
   en: "Could not save offline snapshot: %{error}"
@@ -970,6 +1082,8 @@ offline.snapshot_failed:
   it: "Impossibile salvare l'istantanea offline: %{error}"
   pl: "Nie udało się zapisać migawki offline: %{error}"
   uk: "Не вдалося зберегти офлайн-знімок: %{error}"
+  cs: "Nepodařilo se uložit offline snímek: %{error}"
+  sk: "Nepodarilo sa uložiť offline snímku: %{error}"
 
 offline.delete_snapshot:
   en: "Remove snapshot"
@@ -987,6 +1101,8 @@ offline.delete_snapshot:
   it: "Rimuovi istantanea"
   pl: "Usuń migawkę"
   uk: "Видалити знімок"
+  cs: "Odebrat snímek"
+  sk: "Odobrať snímku"
 
 offline.banner:
   en: "Offline snapshot of %{name} (%{files} files) — reconnect the drive to open files."
@@ -1004,6 +1120,8 @@ offline.banner:
   it: "Istantanea offline di %{name} (%{files} file) — ricollega l'unità per aprire i file."
   pl: "Migawka offline dysku %{name} (%{files} plików) — podłącz dysk ponownie, aby otwierać pliki."
   uk: "Офлайн-знімок %{name} (%{files} файлів) — підключіть диск знову, щоб відкривати файли."
+  cs: "Offline snímek %{name} (%{files} souborů) — pro otevření souborů disk znovu připojte."
+  sk: "Offline snímka %{name} (%{files} súborov) — na otvorenie súborov disk znova pripojte."
 
 offline.reconnect_notice:
   en: "Drive “%{name}” is offline. Reconnect it to open this file."
@@ -1021,6 +1139,8 @@ offline.reconnect_notice:
   it: "L'unità “%{name}” è offline. Ricollegala per aprire questo file."
   pl: "Dysk „%{name}” jest offline. Podłącz go ponownie, aby otworzyć ten plik."
   uk: "Диск «%{name}» офлайн. Підключіть його знову, щоб відкрити цей файл."
+  cs: "Disk „%{name}“ je offline. Pro otevření tohoto souboru jej znovu připojte."
+  sk: "Disk „%{name}“ je offline. Na otvorenie tohto súboru ho znova pripojte."
 
 offline.search_placeholder:
   en: "Search inside %{name}…"
@@ -1038,6 +1158,8 @@ offline.search_placeholder:
   it: "Cerca in %{name}…"
   pl: "Szukaj w %{name}…"
   uk: "Пошук у %{name}…"
+  cs: "Hledat v %{name}…"
+  sk: "Hľadať v %{name}…"
 
 offline.badge:
   en: "Offline"
@@ -1055,6 +1177,8 @@ offline.badge:
   it: "Offline"
   pl: "Offline"
   uk: "Офлайн"
+  cs: "Offline"
+  sk: "Offline"
 
 offline.include_in_search:
   en: "Include offline drives"
@@ -1072,6 +1196,8 @@ offline.include_in_search:
   it: "Includi unità offline"
   pl: "Uwzględnij dyski offline"
   uk: "Включити офлайн-диски"
+  cs: "Zahrnout offline disky"
+  sk: "Zahrnúť offline disky"
 
 catalog.existing_tags:
   en: "Existing tags"
@@ -1089,6 +1215,8 @@ catalog.existing_tags:
   it: "Tag esistenti"
   pl: "Istniejące tagi"
   uk: "Наявні теги"
+  cs: "Existující štítky"
+  sk: "Existujúce štítky"
 
 catalog.create_new_tag:
   en: "Or create a new tag"
@@ -1106,6 +1234,8 @@ catalog.create_new_tag:
   it: "Oppure crea un nuovo tag"
   pl: "Lub utwórz nowy tag"
   uk: "Або створіть новий тег"
+  cs: "Nebo vytvořit nový štítek"
+  sk: "Alebo vytvoriť nový štítok"
 
 catalog.preset_design_7d:
   en: "Design 7d"
@@ -1123,6 +1253,8 @@ catalog.preset_design_7d:
   it: "Design 7g"
   pl: "Projekty 7d"
   uk: "Дизайн 7 дн."
+  cs: "Design 7d"
+  sk: "Dizajn 7d"
 
 catalog.preset_images_5mb:
   en: "Images >5MB"
@@ -1140,6 +1272,8 @@ catalog.preset_images_5mb:
   it: "Immagini >5MB"
   pl: "Obrazy >5MB"
   uk: "Зображення >5МБ"
+  cs: "Obrázky >5MB"
+  sk: "Obrázky >5MB"
 
 catalog.preset_pdfs:
   en: "PDFs"
@@ -1157,6 +1291,8 @@ catalog.preset_pdfs:
   it: "PDF"
   pl: "Pliki PDF"
   uk: "PDF-файли"
+  cs: "PDF"
+  sk: "PDF"
 
 catalog.index_disabled_hint:
   en: "This PC search index is turned off. Enable indexing in Settings to populate whole-PC smart folders."
@@ -1174,6 +1310,8 @@ catalog.index_disabled_hint:
   it: "L'indice di ricerca di Questo PC è disattivato. Attiva l'indicizzazione nelle Impostazioni per popolare le cartelle smart."
   pl: "Indeks wyszukiwania Tego komputera jest wyłączony. Włącz indeksowanie w Ustawieniach, aby zapełnić foldery inteligentne."
   uk: "Індекс пошуку на цьому ПК вимкнено. Увімкніть індексування в Налаштуваннях, щоб наповнити розумні папки."
+  cs: "Index hledání Tento počítač je vypnutý. Zapněte indexování v Nastavení pro chytré složky napříč počítačem."
+  sk: "Index hľadania Tento počítač je vypnutý. Zapnite indexovanie v Nastaveniach pre inteligentné priečinky v celom počítači."
 
 dedup.recycle_partial_error:
   en: "Could not move %{count} item(s) to the Recycle Bin (in use or access denied)."
@@ -1191,6 +1329,8 @@ dedup.recycle_partial_error:
   it: "Impossibile spostare %{count} elementi nel Cestino (in uso o accesso negato)."
   pl: "Nie można przenieść %{count} el. do Kosza (w użyciu lub brak uprawnień)."
   uk: "Не вдалося перемістити %{count} ел. у Кошик (використовується або відмовлено в доступі)."
+  cs: "Nepodařilo se přesunout %{count} položek do Koše (používáno nebo odepřen přístup)."
+  sk: "Nepodarilo sa presunúť %{count} položiek do Koša (používané alebo odmietnutý prístup)."
 
 catalog.loading:
   en: "Loading…"
@@ -1208,6 +1348,8 @@ catalog.loading:
   it: "Caricamento…"
   pl: "Wczytywanie…"
   uk: "Завантаження…"
+  cs: "Načítání…"
+  sk: "Načítavanie…"
 
 catalog.items_count:
   en: "%{count} items"
@@ -1225,6 +1367,8 @@ catalog.items_count:
   it: "%{count} elementi"
   pl: "%{count} el."
   uk: "%{count} ел."
+  cs: "%{count} položek"
+  sk: "%{count} položiek"
 
 access.catalog_tags:
   en: "G"
@@ -1242,6 +1386,8 @@ access.catalog_tags:
   it: "G"
   pl: "G"
   uk: "Г"
+  cs: "G"
+  sk: "G"
 
 access.catalog_note:
   en: "N"
@@ -1259,6 +1405,8 @@ access.catalog_note:
   it: "N"
   pl: "T"
   uk: "Н"
+  cs: "N"
+  sk: "N"
 
 access.catalog_collection:
   en: "W"
@@ -1276,6 +1424,8 @@ access.catalog_collection:
   it: "R"
   pl: "L"
   uk: "К"
+  cs: "W"
+  sk: "W"
 
 access.catalog_dups:
   en: "U"
@@ -1293,6 +1443,8 @@ access.catalog_dups:
   it: "U"
   pl: "Z"
   uk: "Б"
+  cs: "U"
+  sk: "U"
 
 access.offline_snapshot:
   en: "V"
@@ -1310,6 +1462,8 @@ access.offline_snapshot:
   it: "V"
   pl: "V"
   uk: "З"
+  cs: "V"
+  sk: "V"
 
 catalog.sync_ads:
   en: "Mirror tags & notes to NTFS streams"
@@ -1327,6 +1481,8 @@ catalog.sync_ads:
   it: "Sincronizza tag e note nei flussi NTFS"
   pl: "Odbijaj tagi i notatki w strumieniach NTFS"
   uk: "Дублювати теги й нотатки у потоки NTFS"
+  cs: "Zrcadlit štítky a poznámky do proudů NTFS"
+  sk: "Zrkadliť štítky a poznámky do prúdov NTFS"
 
 catalog.sync_ads_desc:
   en: "Also writes tags and notes into hidden NTFS Alternate Data Streams while keeping file modified dates unchanged, so metadata survives moves outside Arke."
@@ -1344,3 +1500,5 @@ catalog.sync_ads_desc:
   it: "Salva anche tag e note nei flussi alternativi NTFS nascosti senza cambiare la data di modifica, così i metadati restano anche spostando i file fuori da Arke."
   pl: "Zapisuje tagi i notatki również w ukrytych strumieniach NTFS bez zmiany daty modyfikacji pliku, dzięki czemu metadane przetrwają przenoszenie poza Arke."
   uk: "Також записує теги й нотатки у приховані потоки NTFS без зміни дати змінення файлу, щоб метадані зберігалися під час переміщення поза Arke."
+  cs: "Zapisuje štítky a poznámky také do skrytých alternativních datových proudů NTFS bez změny data úpravy souboru, takže metadata přežijí přesun mimo Arke."
+  sk: "Zapisuje štítky a poznámky aj do skrytých alternatívnych dátových prúdov NTFS bez zmeny dátumu úpravy súboru, takže metadáta prežijú presun mimo Arke."

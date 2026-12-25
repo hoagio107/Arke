@@ -1,3 +1,7 @@
+// Copyright (C) 2026 Koimsurai
+// SPDX-License-Identifier: AGPL-3.0-only
+// Additional terms under section 7 of the license: see NOTICE.
+
 //! GPUI tests for remote locations, end to end against a real SFTP server on 127.0.0.1
 //! (`arke_remote::testing`): the add dialog with host key confirmation, browsing, new folder,
 //! permanent delete with confirmation, and upload by copying in.
@@ -311,6 +315,45 @@ fn plain_http_sign_in_asks_before_sending_the_password(cx: &mut TestAppContext) 
     assert!(allowed.is_empty(), "{allowed:?}");
 }
 
+/// #2465: an SFTP server that signs with SHA-1 only: the dialog says so first, then shows the key's
+/// fingerprint as for any server, and what was allowed is kept once the sign-in worked.
+#[gpui::test]
+fn an_old_signature_is_asked_about_before_the_key(cx: &mut TestAppContext) {
+    let (root, _guard) = temp_dir("sha1");
+    std::fs::write(root.join("hello.txt"), b"hi").unwrap();
+    let port = arke_remote::testing::serve_sftp_rsa(root, true);
+    let fs = FakeFs::new();
+    fs.insert_dir(r"C:\o", vec![file("a.txt", 1)]);
+    let (ws, cx) = setup_remote(cx, fs, r"C:\o");
+    let view = ws.update(cx, |ws, _| ws.active_view().clone());
+    wait_until(cx, &view, "load", loaded(r"C:\o"));
+    connect(cx);
+    cx.update(|window, cx| {
+        ws.update(cx, |ws, cx| {
+            ws.open_net_dialog(NetDialogKind::Map { letters: vec!['Z'] }, None, window, cx);
+        });
+    });
+    press(cx, &t!("net.proto_sftp"));
+    type_in(cx, &t!("net.host"), &format!("sftp://127.0.0.1:{port}/"));
+    type_in(cx, &t!("net.user"), USER);
+    type_in(cx, &t!("net.password_or_agent"), PASSWORD);
+    cx.simulate_keystrokes("enter");
+    let old = t!("net.old_key_title").into_owned();
+    wait(cx, "the old signature", &|cx| alerts(cx).contains(&old));
+    assert_eq!(alerts(cx), std::slice::from_ref(&old));
+    press(cx, &t!("net.insecure_allow"));
+    let new = t!("net.key_new_title").into_owned();
+    wait(cx, "the fingerprint", &|cx| alerts(cx).contains(&new));
+    press(cx, &t!("net.key_trust"));
+    let origin = format!("sftp://{USER}@127.0.0.1:{port}");
+    wait(cx, "what was allowed is kept", &|cx| {
+        cx.update(|_, cx| {
+            let store = SettingsStore::global(cx).read(cx);
+            store.settings.insecure_http == [origin.clone()]
+        })
+    });
+}
+
 /// FTP is a choice of the add dialog, with its own port, and sends nothing before the user said
 /// that the password and the files may go unencrypted (the address here is not this computer, and
 /// nothing is sent to it: the test stops at the warning).
@@ -491,6 +534,38 @@ fn a_url_in_the_server_field_shows_its_port_and_path(cx: &mut TestAppContext) {
     assert_eq!((url.port, url.path.as_str()), (8443, "/mine"));
 }
 
+/// #2151: an address pasted into the add dialog with its password in it moves the password to the
+/// masked Password field. The Server field keeps the user, port and folder, and shows no password.
+#[gpui::test]
+fn a_password_pasted_in_the_server_field_moves_to_the_password_field(cx: &mut TestAppContext) {
+    let fs = FakeFs::new();
+    fs.insert_dir(r"C:\o", vec![file("a.txt", 1)]);
+    let (ws, cx) = setup_remote(cx, fs, r"C:\o");
+    connect(cx);
+    cx.update(|window, cx| {
+        ws.update(cx, |ws, cx| {
+            ws.open_net_dialog(NetDialogKind::Map { letters: vec!['Z'] }, None, window, cx);
+        });
+    });
+    let dialog = ws.update(cx, |ws, _| ws.net_dialog_for_test()).unwrap();
+    press(cx, &t!("net.proto_ftp"));
+    type_in(cx, &t!("net.host"), "ftp://root:pwd@10.2.126.37:3364/home");
+    let shown = field_text(cx, &t!("net.host")).unwrap_or_default();
+    assert!(!shown.contains("pwd"), "the password shows: {shown}");
+    assert_eq!(
+        dialog.update(cx, |d, cx| d.password_for_test(cx)),
+        "pwd",
+        "the password is in its own field"
+    );
+    let url = dialog
+        .update(cx, |d, cx| d.remote_url_for_test(cx))
+        .unwrap();
+    assert_eq!(url.user.as_deref(), Some("root"));
+    assert_eq!((url.host.as_str(), url.port), ("10.2.126.37", 3364));
+    assert_eq!(url.path, "/home");
+    assert!(!url.to_string().contains("pwd"), "{url}");
+}
+
 /// A fake phone whose reads are counted.
 struct CountingPhone {
     devices: arke_remote::testing_mtp::FakeDevices,
@@ -620,7 +695,7 @@ fn copying_from_a_phone_downloads_nothing_and_pasting_downloads_with_progress() 
         2,
         "each file read once"
     );
-    assert!(progress.work_in_bytes.load(Ordering::Relaxed));
+    assert!(progress.work().in_bytes);
     assert_eq!(progress.bytes_total.load(Ordering::Relaxed), 22);
     assert_eq!(progress.bytes.load(Ordering::Relaxed), 22);
 
@@ -882,6 +957,7 @@ fn created_and_dimensions_are_not_offered_for_sorting_on_a_server(cx: &mut TestA
         SortColumn::Created,
         SortColumn::Dimensions,
         SortColumn::Length,
+        SortColumn::Bitrate,
     ] {
         assert!(!columns.contains(&gone), "{gone:?} is not offered");
     }

@@ -1,3 +1,7 @@
+// Copyright (C) 2026 hoagio107 (Arke Fork)
+// SPDX-License-Identifier: AGPL-3.0-only
+// Additional terms under section 7 of the license: see NOTICE.
+
 //! Local Network browser page (`NetworkView`): shows saved/mapped network shares immediately
 //! alongside a live on-demand LAN discovery scan (WS-Discovery + mDNS `_smb._tcp.local.`).
 //!
@@ -20,8 +24,6 @@ use crate::a11y::A11yExt as _;
 use crate::assets::Icon;
 use crate::components::{Button, ButtonSize, ButtonVariant, IconButton, IconButtonSize};
 use crate::explorer::spawn_thread;
-use crate::place_art::PlaceArt;
-use crate::place_icons;
 use crate::scrollbar::{ScrollbarState, scrollbar};
 use crate::settings::SettingsStore;
 use crate::shell::{Place, PlaceKind};
@@ -138,7 +140,11 @@ impl NetworkView {
                     .flex()
                     .items_center()
                     .gap(theme::s_12())
-                    .child(place_icons::icon(PlaceArt::Network, theme::scaled_px(22.)))
+                    .child(crate::assets::tinted(
+                        Icon::Globe,
+                        theme::scaled_px(22.),
+                        theme::text_muted(),
+                    ))
                     .child(
                         div()
                             .flex()
@@ -240,7 +246,11 @@ impl NetworkView {
                             .on_click(cx.listener(move |_, _: &ClickEvent, _, cx| {
                                 cx.emit(NetworkPageEvent::Open(target.clone()));
                             }))
-                            .child(place_icons::icon(PlaceArt::NetDrive, theme::scaled_px(20.)))
+                            .child(crate::assets::tinted(
+                                Icon::NetDrive,
+                                theme::scaled_px(20.),
+                                theme::text_muted(),
+                            ))
                             .child(
                                 div()
                                     .flex_1()
@@ -314,7 +324,11 @@ impl NetworkView {
                         .on_click(cx.listener(move |_, _: &ClickEvent, _, cx| {
                             cx.emit(NetworkPageEvent::Open(target.clone()));
                         }))
-                        .child(place_icons::icon(PlaceArt::ThisPc, theme::scaled_px(20.)))
+                        .child(crate::assets::tinted(
+                            Icon::Drive,
+                            theme::scaled_px(20.),
+                            theme::text_muted(),
+                        ))
                         .child(
                             div()
                                 .flex_1()
@@ -410,8 +424,8 @@ fn collect_saved_network(places: &[Place], cx: &App) -> Vec<(String, PathBuf)> {
         }
     }
     if let Some(store) = SettingsStore::try_global(cx) {
-        let s = &store.read(cx).settings;
-        for share in &s.net_places {
+        let state = store.read(cx).state.get();
+        for share in &state.net_places {
             if !out
                 .iter()
                 .any(|(_, existing)| arke_core::path::same(existing, share))

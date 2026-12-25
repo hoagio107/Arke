@@ -1,3 +1,7 @@
+// Copyright (C) 2026 hoagio107 (Arke Fork)
+// SPDX-License-Identifier: AGPL-3.0-only
+// Additional terms under section 7 of the license: see NOTICE.
+
 //! Fork satellite module for `Explorer`: Open / Save picker mode & file-type filter plus live
 //! `CatalogStore` change reactivity.
 

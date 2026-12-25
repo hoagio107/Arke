@@ -1,7 +1,12 @@
+// Copyright (C) 2026 Koimsurai
+// SPDX-License-Identifier: AGPL-3.0-only
+// Additional terms under section 7 of the license: see NOTICE.
+
 //! GPUI tests for pinned Windows commands that don't wait for the whole Windows menu
 //! (`explorer/menu/parts.rs`, #129, #278).
 
 use super::*;
+use crate::explorer::EarlyMenuForTest;
 use crate::shell::ShellMenuEntry;
 use crate::shell::{HandlerKind, MenuHandler};
 
@@ -467,11 +472,12 @@ fn a_command_in_a_packaged_submenu_shows_on_its_own(cx: &mut TestAppContext) {
     *shell.menu_gate.lock() = None;
 }
 
-/// A pinned app command whose app was uninstalled (its class no longer reads): the row drawn
-/// ahead is greyed when its source fails, not once the whole Windows menu is in, and the next menu
-/// doesn't have it.
+/// A pinned app command whose app is registered but whose source fails (its class doesn't read
+/// this time): the row drawn ahead is greyed when its source fails, not once the whole Windows menu
+/// is in, and the next menu doesn't have it. (An app that is gone altogether leaves no row:
+/// `a_pinned_row_of_an_uninstalled_program_is_not_shown`.)
 #[gpui::test]
-fn a_pinned_command_of_an_uninstalled_app_is_greyed(cx: &mut TestAppContext) {
+fn a_pinned_command_whose_source_fails_is_greyed(cx: &mut TestAppContext) {
     let fs = FakeFs::new();
     fs.insert_dir(r"C:\p", vec![file("a.txt", 1)]);
     let shell = shell_with_commands();
@@ -488,7 +494,7 @@ fn a_pinned_command_of_an_uninstalled_app_is_greyed(cx: &mut TestAppContext) {
     cx.simulate_keystrokes("escape");
     cx.run_until_parked();
 
-    // Uninstalled: reading it alone fails. The whole Windows menu is slow.
+    // Registered, but reading it alone fails. The whole Windows menu is slow.
     shell
         .extensions
         .lock()
@@ -801,6 +807,227 @@ fn a_pinned_row_that_was_gone_is_not_in_the_next_menu(cx: &mut TestAppContext) {
     assert_eq!(pickable(&view, cx, IN_TERMINAL), Some(true));
     answer_parts(&shell, &parts, 1, &view, cx);
     answer_whole(&shell, &whole, &view, cx);
+}
+
+fn pinned_keys(cx: &mut VisualTestContext) -> Vec<String> {
+    cx.update(|_, cx| {
+        crate::settings::SettingsStore::global(cx)
+            .read(cx)
+            .settings
+            .menu_pinned
+            .clone()
+    })
+}
+
+/// #2298: a pinned row of a program that is not on this PC any more is not drawn, not even
+/// greyed, whether it is drawn ahead when the menu opens or the whole menu is in; one of a program
+/// that is there but adds nothing for these items (here a registry command, whose gone-ness can't
+/// be told) stays, greyed. The setting is as it was, and the rows are back, by themselves, once
+/// the programs are registered again.
+#[gpui::test]
+fn a_pinned_row_of_an_uninstalled_program_is_not_shown(cx: &mut TestAppContext) {
+    let fs = FakeFs::new();
+    fs.insert_dir(r"C:\p", vec![file("a.txt", 1)]);
+    crate::explorer::forget_absent_pins();
+    let shell = shell_offering_none();
+    let (view, cx) = setup(cx, fs, Arc::clone(&shell), r"C:\p");
+    wait_until(cx, &view, "load", loaded(r"C:\p"));
+    let terminal = format!("command:{TERMINAL}");
+    let pins = [
+        (GIT, "verb:git_shell"),
+        (OTHER, OTHER_OWNER),
+        (IN_TERMINAL, terminal.as_str()),
+    ];
+    pin_known(cx, &pins);
+    let pinned = pinned_keys(cx);
+    // An extension and a packaged app's command are uninstalled; the registry command is only
+    // not offered.
+    shell
+        .unregistered
+        .lock()
+        .extend([OTHER_OWNER.to_owned(), TERMINAL.to_owned()]);
+    // Uninstalling takes the extension's registration (what lists it for these items) away too.
+    let removed: Vec<_> = {
+        let mut all = shell.extensions.lock();
+        let (gone, kept): (Vec<_>, Vec<_>) = all
+            .drain(..)
+            .partition(|(h, _)| h.clsid.eq_ignore_ascii_case(OTHER_OWNER));
+        *all = kept;
+        gone
+    };
+
+    let (whole, parts) = hold_both(&shell);
+    // As it opens, before anything from another thread is handled, the rows are drawn ahead from
+    // what was seen before; the check in the background takes them out.
+    let event = right_press();
+    cx.update(|window, cx| {
+        view.update(cx, |v, cx| {
+            v.on_row_right_down(0, &event, window, cx);
+            v.right_press_released(event.position, window, cx);
+        });
+    });
+    assert_eq!(pickable(&view, cx, OTHER), Some(true));
+    assert_eq!(pickable(&view, cx, IN_TERMINAL), Some(true));
+    wait_for(cx, "the uninstalled rows are taken out", |cx| {
+        pickable(&view, cx, OTHER).is_none() && pickable(&view, cx, IN_TERMINAL).is_none()
+    });
+    // Neither of them was read: nothing to read.
+    answer_parts(&shell, &parts, 1, &view, cx);
+    answer_whole(&shell, &whole, &view, cx);
+    assert_eq!(pickable(&view, cx, OTHER), None);
+    assert_eq!(pickable(&view, cx, IN_TERMINAL), None);
+    assert_eq!(
+        pickable(&view, cx, GIT),
+        Some(false),
+        "there, adding nothing"
+    );
+    assert_eq!(pinned_keys(cx), pinned, "the setting is as it was");
+    cx.simulate_keystrokes("escape");
+    cx.run_until_parked();
+
+    // The next menu doesn't draw them ahead either, nor does it read them.
+    let (whole, parts) = hold_both(&shell);
+    right_click(&view, cx, Some(0));
+    assert_eq!(pickable(&view, cx, OTHER), None);
+    assert_eq!(pickable(&view, cx, IN_TERMINAL), None);
+    answer_parts(&shell, &parts, 1, &view, cx);
+    answer_whole(&shell, &whole, &view, cx);
+    assert_eq!(pinned_keys(cx), pinned);
+    cx.simulate_keystrokes("escape");
+    cx.run_until_parked();
+
+    // Installed again: they offer their rows, and the rows are back, with nothing pinned anew.
+    shell.unregistered.lock().clear();
+    shell.extensions.lock().extend(removed);
+    let in_terminal = ShellMenuEntry::Item {
+        access: None,
+        id: 1,
+        verb: Some(TERMINAL.into()),
+        label: IN_TERMINAL.into(),
+        enabled: true,
+        checked: false,
+        default: false,
+        icon: None,
+    };
+    let other = ShellMenuEntry::Item {
+        access: None,
+        id: 3,
+        verb: None,
+        label: OTHER.into(),
+        enabled: true,
+        checked: false,
+        default: false,
+        icon: None,
+    };
+    offer(&shell, |handler| match handler.kind {
+        HandlerKind::Command => vec![in_terminal.clone()],
+        HandlerKind::Extension => vec![other.clone()],
+        HandlerKind::Verb { .. } => Vec::new(),
+    });
+    let (whole, parts) = hold_both(&shell);
+    right_click(&view, cx, Some(0));
+    answer_parts(&shell, &parts, 3, &view, cx);
+    assert_eq!(pickable(&view, cx, OTHER), Some(true));
+    assert_eq!(pickable(&view, cx, IN_TERMINAL), Some(true));
+    answer_whole(&shell, &whole, &view, cx);
+    assert_eq!(pinned_keys(cx), pinned);
+    cx.simulate_keystrokes("escape");
+    cx.run_until_parked();
+    crate::explorer::forget_absent_pins();
+}
+
+/// The pinned commands `keys` as buttons of the icon row, after Cut.
+fn pins_as_buttons(cx: &mut VisualTestContext, keys: &[&str]) {
+    let mut buttons = vec!["cut".to_owned()];
+    buttons.extend(keys.iter().map(|key| format!("pin:{key}")));
+    super::menu_customize::change(cx, move |st| {
+        let buttons: Vec<&str> = buttons.iter().map(String::as_str).collect();
+        st.menu_layout = super::menu_customize::layout_with_buttons(&buttons);
+    });
+}
+
+/// #2350: a pinned command in the icon row has its button as the menu opens, one never seen before
+/// too, greyed: the row has icons only from the start, and no button moves when the programs answer
+/// or when the whole Windows menu is in.
+#[gpui::test]
+fn a_pinned_commands_button_keeps_its_place(cx: &mut TestAppContext) {
+    use super::menu_customize::{four_buttons, icon_buttons};
+    let fs = FakeFs::new();
+    fs.insert_dir(r"C:\p", vec![file("a.txt", 1)]);
+    let shell = shell_offering_none();
+    let (view, cx) = setup(cx, fs, Arc::clone(&shell), r"C:\p");
+    wait_until(cx, &view, "load", loaded(r"C:\p"));
+    pin_known(cx, &[(GIT, "verb:git_shell"), (OTHER, OTHER_OWNER)]);
+    super::menu_customize::change(cx, |st| st.menu_pinned.push("Never seen".into()));
+    pins_as_buttons(cx, &[GIT, "Never seen", OTHER]);
+    let row = |known: bool| {
+        let [cut, copy, rename, delete] = four_buttons();
+        let buttons = vec![
+            (cut, true),
+            (GIT.to_owned(), known),
+            ("Never seen".to_owned(), false),
+            (OTHER.to_owned(), known),
+            (copy, true),
+            (rename, true),
+            (delete, true),
+        ];
+        (true, buttons)
+    };
+
+    let (whole, parts) = hold_both(&shell);
+    let event = right_press();
+    cx.update(|window, cx| {
+        view.update(cx, |v, cx| {
+            v.on_row_right_down(0, &event, window, cx);
+            v.right_press_released(event.position, window, cx);
+        });
+    });
+    assert_eq!(icon_buttons(&view, cx), row(true));
+    let rows = rows_above_more_options(&view, cx);
+    assert!(!rows.contains(&GIT.to_owned()), "no row too: {rows:?}");
+    answer_parts(&shell, &parts, 2, &view, cx);
+    assert_eq!(icon_buttons(&view, cx), row(false));
+    answer_whole(&shell, &whole, &view, cx);
+    assert_eq!(icon_buttons(&view, cx), row(false));
+}
+
+/// #2350: a command in the icon row whose program is not on this PC any more has no button, not even
+/// a greyed one, in the menu that finds out and from the start in the next.
+#[gpui::test]
+fn a_button_of_an_uninstalled_program_is_not_shown(cx: &mut TestAppContext) {
+    use super::menu_customize::{four_buttons, icon_buttons};
+    let fs = FakeFs::new();
+    fs.insert_dir(r"C:\p", vec![file("a.txt", 1)]);
+    crate::explorer::forget_absent_pins();
+    let shell = shell_offering_none();
+    let (view, cx) = setup(cx, fs, Arc::clone(&shell), r"C:\p");
+    wait_until(cx, &view, "load", loaded(r"C:\p"));
+    pin_known(cx, &[(OTHER, OTHER_OWNER)]);
+    pins_as_buttons(cx, &[OTHER]);
+    shell.unregistered.lock().push(OTHER_OWNER.to_owned());
+    let is_other = |handler: &MenuHandler| handler.clsid.eq_ignore_ascii_case(OTHER_OWNER);
+    shell.extensions.lock().retain(|(h, _)| !is_other(h));
+    let names = |cx: &mut VisualTestContext| -> Vec<String> {
+        let buttons = icon_buttons(&view, cx).1;
+        buttons.into_iter().map(|(name, _)| name).collect()
+    };
+
+    let (whole, _parts) = hold_both(&shell);
+    right_click(&view, cx, Some(0));
+    wait_for(cx, "the uninstalled button is taken out", |cx| {
+        names(cx) == four_buttons()
+    });
+    answer_whole(&shell, &whole, &view, cx);
+    assert_eq!(names(cx), four_buttons());
+    cx.simulate_keystrokes("escape");
+    cx.run_until_parked();
+
+    let (_whole, _parts) = hold_both(&shell);
+    right_click(&view, cx, Some(0));
+    assert_eq!(names(cx), four_buttons());
+    cx.simulate_keystrokes("escape");
+    cx.run_until_parked();
+    crate::explorer::forget_absent_pins();
 }
 
 fn pin_seen(cx: &mut VisualTestContext) -> std::collections::BTreeMap<String, Vec<String>> {
@@ -1206,10 +1433,11 @@ fn the_menu_is_read_while_the_button_is_down(cx: &mut TestAppContext) {
     cx.update(|window, cx| {
         view.update(cx, |v, cx| v.on_row_right_down(0, &event, window, cx));
     });
-    wait_for(cx, "read while held", |_| {
-        shell.system_menus.lock().len() == 1
-    });
-    cx.run_until_parked();
+    // Asked for on another thread: what it answers comes back a moment later.
+    let read =
+        |v: &Explorer| (v.context_menu.early.as_ref()).is_some_and(EarlyMenuForTest::was_read);
+    wait_until(cx, &view, "read while held", read);
+    assert_eq!(shell.system_menus.lock().len(), 1);
     assert!(
         view.update(cx, |v, _| v.context_menu.open.is_none()),
         "not shown while held"
@@ -1232,8 +1460,8 @@ fn the_menu_is_read_while_the_button_is_down(cx: &mut TestAppContext) {
     cx.update(|window, cx| {
         view.update(cx, |v, cx| v.on_row_right_down(1, &event, window, cx));
     });
-    wait_for(cx, "read again", |_| shell.system_menus.lock().len() == 2);
-    cx.run_until_parked();
+    wait_until(cx, &view, "read again", read);
+    assert_eq!(shell.system_menus.lock().len(), 2);
     let moved = gpui::MouseMoveEvent {
         position: gpui::point(gpui::px(320.), gpui::px(240.)),
         pressed_button: None,
@@ -1484,9 +1712,10 @@ fn a_command_left_out_here_is_not_drawn_ahead(cx: &mut TestAppContext) {
 }
 
 /// #344: "Pin to Start" only works when File Explorer itself runs it; from Arke Windows answers
-/// "access denied". It stays out of "Show more options"; the rest of the Windows menu is kept.
+/// "access denied". Its row adds the item to the Start menu's list of apps instead (#1050), and
+/// says where it went; Windows' own command isn't run.
 #[gpui::test]
-fn pin_to_start_stays_out_of_more_options(cx: &mut TestAppContext) {
+fn pin_to_start_adds_to_the_start_menu(cx: &mut TestAppContext) {
     let fs = FakeFs::new();
     fs.insert_dir(r"C:\p", vec![file("a.exe", 1)]);
     let shell = Arc::new(FakeShell::default());
@@ -1516,6 +1745,21 @@ fn pin_to_start_stays_out_of_more_options(cx: &mut TestAppContext) {
     let items = more_options_rows(cx);
     assert!(items.iter().any(|i| i == "Share"), "{items:?}");
     assert!(!items.iter().any(|i| i == "Pin to Start"), "{items:?}");
+    let row = t!("menu.add_to_start");
+    assert!(items.iter().any(|i| *i == row), "{items:?}");
+    cx.update(|window, cx| {
+        view.update(cx, |v, cx| {
+            v.run_menu_command(MenuCommand::Shell(40), window, cx);
+        });
+    });
+    wait_until(cx, &view, "said where it is", |v| {
+        v.notice.text.as_deref() == Some(&*t!("menu.added_to_start"))
+    });
+    let item = Path::new(r"C:\p").join("a.exe");
+    let start = PathBuf::from(r"C:\Start");
+    assert_eq!(*shell.shortcuts_made.lock(), [(vec![item], start)]);
+    assert!(shell.shell_invoked.lock().is_empty());
+    assert!(!shell.shell_released.lock().is_empty());
 }
 
 /// "Share" opens the share panel for this window: run in the menu host, which has no window,

@@ -1,3 +1,7 @@
+// Copyright (C) 2026 Koimsurai
+// SPDX-License-Identifier: AGPL-3.0-only
+// Additional terms under section 7 of the license: see NOTICE.
+
 //! Network locations (SMB): is the server reachable, and what kind of error was it.
 //!
 //! The hard part is slow and disconnected servers, not I/O. When a server is asleep or the
@@ -105,6 +109,53 @@ pub fn bare_server(path: &Path) -> Option<&str> {
     valid.then_some(server)
 }
 
+/// Whether typed or pasted `text` addresses an SMB share: `smb://server/share` or
+/// `\\server\share` (not a device path, `\\?\` or `\\.\`). String handling only.
+pub fn is_smb_address(text: &str) -> bool {
+    let text = text.trim().trim_matches('"').trim();
+    let url = text
+        .get(..6)
+        .is_some_and(|scheme| scheme.eq_ignore_ascii_case("smb://"));
+    url || bare_server(Path::new(text)).is_some() || {
+        // `\\server\share[\folder]`: bare_server only takes the server alone.
+        text.strip_prefix(r"\\").is_some_and(|rest| {
+            let server = rest.split('\\').next().unwrap_or_default();
+            !server.is_empty() && server != "?" && server != "." && rest.contains('\\')
+        })
+    }
+}
+
+/// The server, the share and the folders below it of a typed SMB address ([`is_smb_address`]),
+/// `smb://server/share/a` or `\\server\share\a`, slashes either way; `None` without a share.
+/// String handling only, so it reads Windows' addresses on any system.
+pub fn smb_parts(text: &str) -> Option<(String, String, Vec<String>)> {
+    let text = text.trim().trim_matches('"').trim();
+    let rest = match text.get(..6) {
+        Some(scheme) if scheme.eq_ignore_ascii_case("smb://") => &text[6..],
+        _ => text
+            .strip_prefix(r"\\")
+            .or_else(|| text.strip_prefix("//"))?,
+    };
+    let mut parts = rest.split(['\\', '/']).filter(|p| !p.is_empty());
+    let server = parts.next()?.to_owned();
+    let share = parts.next()?.to_owned();
+    if server == "?" || server == "." {
+        return None;
+    }
+    Some((server, share, parts.map(str::to_owned).collect()))
+}
+
+/// [`smb_parts`] written as Windows writes the place, `\\server\share\a`.
+pub fn smb_unc(text: &str) -> Option<String> {
+    let (server, share, below) = smb_parts(text)?;
+    let mut out = format!(r"\\{server}\{share}");
+    for part in below {
+        out.push('\\');
+        out.push_str(&part);
+    }
+    Some(out)
+}
+
 /// `\\server\share` itself (with or without the trailing backslash), not a folder inside it.
 pub fn is_share_root(path: &Path) -> bool {
     let mut components = path.components();
@@ -122,6 +173,31 @@ pub fn share_server(path: &Path) -> Option<&str> {
     let lower = server.to_ascii_lowercase();
     let listed_as_folder = lower == "wsl$" || lower == "wsl.localhost" || lower.contains('@');
     (!listed_as_folder).then_some(server)
+}
+
+/// Whether the UNC path `\\server\share\...` (or `\\?\UNC\...`) is served by the WebDAV
+/// redirector: a server written `server@SSL` or `server@8080`, or a share or folder named
+/// `DavWWWRoot`. String handling only.
+pub fn is_webdav_unc(path: &Path) -> bool {
+    let Some(text) = path.to_str() else {
+        return false;
+    };
+    let Some(rest) = text
+        .strip_prefix(r"\\?\UNC\")
+        .or_else(|| text.strip_prefix(r"\\"))
+    else {
+        return false;
+    };
+    let mut parts = rest.split(['\\', '/']);
+    let server = parts.next().unwrap_or_default();
+    server.contains('@') || parts.any(|p| p.eq_ignore_ascii_case("DavWWWRoot"))
+}
+
+/// Whether `path` is on a WebDAV server reached through Windows' WebDAV redirector: a UNC path of
+/// that kind, or a mapped drive `unc` says points to one. Such locations throttle and drop the
+/// connection when walked whole, so they are never added to the index automatically.
+pub fn is_webdav_location(path: &Path, unc: impl Fn(&Path) -> Option<PathBuf>) -> bool {
+    is_webdav_unc(path) || unc(path).is_some_and(|target| is_webdav_unc(&target))
 }
 
 /// Whether `path` is inside a WSL distro (`\\wsl$\<distro>\...` or `\\wsl.localhost\<distro>\...`).
@@ -409,6 +485,54 @@ mod tests {
     use super::*;
 
     #[test]
+    fn smb_addresses_are_recognised() {
+        for yes in [
+            "smb://host/share",
+            " \"SMB://host/share/dir\" ",
+            r"\\host\share",
+            r"\\host\share\dir",
+            r"\\host",
+        ] {
+            assert!(is_smb_address(yes), "{yes}");
+        }
+        for no in [
+            "",
+            "/home/me",
+            r"C:\docs",
+            r"\\?\C:\docs",
+            r"\\.\pipe\x",
+            "sftp://host/share",
+            "smb:/host",
+        ] {
+            assert!(!is_smb_address(no), "{no}");
+        }
+    }
+
+    #[test]
+    fn smb_addresses_are_taken_apart() {
+        let parts = |s: &str, sh: &str, below: &[&str]| {
+            Some((
+                s.to_owned(),
+                sh.to_owned(),
+                below.iter().map(|p| (*p).to_owned()).collect::<Vec<_>>(),
+            ))
+        };
+        assert_eq!(smb_parts("smb://nas/media"), parts("nas", "media", &[]));
+        assert_eq!(
+            smb_parts(r#" "\\nas\media\films\2026\" "#),
+            parts("nas", "media", &["films", "2026"])
+        );
+        assert_eq!(smb_parts("SMB://nas/a/b"), parts("nas", "a", &["b"]));
+        assert_eq!(smb_parts(r"\\nas"), None);
+        assert_eq!(smb_parts(r"\\?\C:\x"), None);
+        assert_eq!(smb_parts("/home/me"), None);
+        assert_eq!(
+            smb_unc("smb://nas/media/films").as_deref(),
+            Some(r"\\nas\media\films")
+        );
+    }
+
+    #[test]
     fn wsl_paths_are_recognised() {
         for yes in [
             r"\\wsl$\Ubuntu\home",
@@ -462,6 +586,38 @@ mod tests {
             Some(PathBuf::from(r"\\nas\share"))
         );
         assert_eq!(share_root(Path::new(r"C:\a")), None);
+    }
+
+    #[test]
+    fn webdav_locations_are_recognized() {
+        for dav in [
+            r"\\contoso.sharepoint.com@SSL\DavWWWRoot\sites\team",
+            r"\\server@8080\share",
+            r"\\server@SSL",
+            r"\\server\DavWWWRoot\docs",
+            r"\\server\davwwwroot",
+            r"\\?\UNC\server@SSL\DavWWWRoot\x",
+        ] {
+            assert!(is_webdav_unc(Path::new(dav)), "{dav}");
+        }
+        for plain in [
+            r"\\nas\docs",
+            r"\\nas\docs\DavWWWRootNot",
+            r"\\wsl$\Ubuntu",
+            r"C:\Users",
+            r"X:\",
+            "sftp://host/dav",
+        ] {
+            assert!(!is_webdav_unc(Path::new(plain)), "{plain}");
+        }
+        let mapped = |p: &Path| {
+            (p == Path::new(r"X:\")).then(|| PathBuf::from(r"\\host@SSL\DavWWWRoot\lib"))
+        };
+        assert!(is_webdav_location(Path::new(r"X:\"), mapped));
+        assert!(!is_webdav_location(Path::new(r"Y:\"), mapped));
+        assert!(is_webdav_location(Path::new(r"\\h@SSL\DavWWWRoot"), |_| {
+            None
+        }));
     }
 
     #[test]

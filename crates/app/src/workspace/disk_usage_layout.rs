@@ -1,3 +1,7 @@
+// Copyright (C) 2026 hoagio107 (Arke Fork)
+// SPDX-License-Identifier: AGPL-3.0-only
+// Additional terms under section 7 of the license: see NOTICE.
+
 //! Squarified treemap layout (Bruls–Huizing–van Wijk) for [`super::disk_usage_page`].
 //!
 //! Computes low-aspect-ratio rectangles normalized to `[0.0, 1.0] × [0.0, 1.0]` so GPUI can lay

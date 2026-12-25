@@ -1,3 +1,7 @@
+// Copyright (C) 2026 Koimsurai
+// SPDX-License-Identifier: AGPL-3.0-only
+// Additional terms under section 7 of the license: see NOTICE.
+
 //! GPUI tests: drives that go away without a notice (#1782), as one a program mounted and
 //! unmounts itself. What Home and the sidebar list, and the tabs on the drive, follow.
 
@@ -83,6 +87,31 @@ fn a_drive_gone_without_a_notice_leaves_with_its_tabs_on_coming_back(cx: &mut Te
     assert!(view.update(cx, |v, _| lists(r"C:\")(v)), "C: stays");
     let home = home_folder().to_string_lossy().into_owned();
     wait_until(cx, &view, "its tab is off the drive", loaded(&home));
+}
+
+/// #1972: a mapped drive that is disconnected but still remembered stays in the lists; the tabs on
+/// it leave, as there is nothing to read there.
+#[gpui::test]
+#[cfg_attr(not(windows), ignore = "Windows drive letters")]
+fn a_mapped_drive_that_is_disconnected_stays_listed_without_its_tabs(cx: &mut TestAppContext) {
+    /// `GetDriveTypeW`'s numbers for a network drive and for a letter with no root.
+    const REMOTE: u32 = 4;
+    const NO_ROOT: u32 = 1;
+    let set_z = |shell: &FakeShell, kind: u32| {
+        *shell.drives.lock() = Some(vec![
+            (PathBuf::from(r"C:\"), FIXED),
+            (PathBuf::from(r"Z:\"), kind),
+        ]);
+    };
+    let (shell, _ws, view, cx) = window_with_z(cx, r"Z:\films");
+    set_z(&shell, REMOTE);
+    come_back(cx, &shell);
+    assert!(view.update(cx, |v, _| loaded(r"Z:\films")(v)), "tab stays");
+    set_z(&shell, NO_ROOT);
+    come_back(cx, &shell);
+    let home = home_folder().to_string_lossy().into_owned();
+    wait_until(cx, &view, "its tab is off the drive", loaded(&home));
+    assert!(view.update(cx, |v, _| lists(r"Z:\")(v)), "Z: stays listed");
 }
 
 /// A drive that can't be read now (slow, or its server is away) still has its letter: it and its
@@ -223,6 +252,36 @@ fn a_dismounted_drive_is_looked_for_once_its_letter_had_time_to_go(cx: &mut Test
     set_drives(&shell, &['C']);
     cx.executor().advance_clock(Duration::from_secs(2));
     wait_until(cx, &view, "Z: no longer listed", |v| !lists(r"Z:\")(v));
+}
+
+/// A drive Arke ejects whose letter goes without any notice (a virtual disc drive a program
+/// provides, #2111): the drives are looked at after the eject, whatever it answered, so the drive
+/// is not left in the lists. The fake shell's eject says the drive is in use, which is the answer
+/// that used to skip the look.
+#[gpui::test]
+#[cfg_attr(not(windows), ignore = "Windows drive letters")]
+fn a_drive_gone_after_an_eject_without_a_notice_leaves_the_lists(cx: &mut TestAppContext) {
+    let (shell, _ws, view, cx) = window_with_z(cx, r"C:\t");
+    shell.ejectable.lock().push(PathBuf::from(r"Z:\"));
+    cx.executor().advance_clock(Duration::from_secs(5));
+    cx.run_until_parked();
+    open_home(cx, false);
+    // What opening Home reads is over, and no read is held back for being too soon.
+    std::thread::sleep(Duration::from_millis(100));
+    cx.executor().advance_clock(Duration::from_secs(5));
+    cx.run_until_parked();
+    // The letter is gone already, and nothing said so.
+    set_drives(&shell, &['C']);
+    side_menus::right_click(cx, "home-card Local Disk (Z:)");
+    side_menus::pick(cx, &t!("sidebar.eject"));
+    let deadline = Instant::now() + Duration::from_secs(10);
+    while view.update(cx, |v, _| lists(r"Z:\")(v)) {
+        assert!(Instant::now() < deadline, "Z: still listed after the eject");
+        cx.executor().advance_clock(Duration::from_secs(1));
+        cx.run_until_parked();
+        std::thread::sleep(Duration::from_millis(20));
+    }
+    assert!(!shell.ejects.lock().is_empty(), "the eject was asked for");
 }
 
 /// Without leaving Arke: Home reads the drives as it is shown.

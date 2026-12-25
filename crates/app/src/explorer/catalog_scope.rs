@@ -1,3 +1,7 @@
+// Copyright (C) 2026 hoagio107 (Arke Fork)
+// SPDX-License-Identifier: AGPL-3.0-only
+// Additional terms under section 7 of the license: see NOTICE.
+
 //! Fork satellite module for `Explorer` whole-PC search: offline drive snapshot hits and global
 //! `tag:` / `note:` catalog queries.
 
@@ -141,9 +145,7 @@ impl Explorer {
             let mut text_filter = arke_core::filter::QueryMatcher::from_query(&parsed);
             let mut hits: Vec<Arc<SearchHit>> = Vec::new();
             for meta in snapshot.items.values() {
-                if !snapshot.matches_tag_filters(&meta.path, &parsed.tags)
-                    || !snapshot.matches_note_filter(&meta.path, note_needle)
-                {
+                if !snapshot.matches_note_filter(&meta.path, note_needle) {
                     continue;
                 }
                 let (name, _) = arke_catalog::store::split_display_path(&meta.path);
@@ -199,13 +201,16 @@ impl Explorer {
                 return;
             };
             let _ = this.update(cx, |this, cx| {
-                if this.pc_query.serial != serial || this.active_scope() != Scope::Computer {
+                if this.pc_query.serial != serial {
                     return;
                 }
-                let results = this.without_gone(results);
-                let results = this.arrange_results(results);
-                this.show_search_results(results);
-                cx.notify();
+                this.pc_query.task = None;
+                if this.active_scope() != Scope::Computer {
+                    return;
+                }
+                if this.show_search_results(results, super::search_select::Fresh::Query) {
+                    cx.notify();
+                }
             });
         }));
     }

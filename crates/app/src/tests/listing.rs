@@ -1,3 +1,7 @@
+// Copyright (C) 2026 Koimsurai
+// SPDX-License-Identifier: AGPL-3.0-only
+// Additional terms under section 7 of the license: see NOTICE.
+
 //! GPUI tests: listing a folder: loading, sorting, watching, selection and keyboard moves.
 
 use super::*;
@@ -1086,6 +1090,55 @@ fn marquee_selects_rows(cx: &mut TestAppContext) {
     assert!(view.update(cx, |v, _| v.selection.is_empty()));
 }
 
+/// #1950: dragging a box with Ctrl flips what it reaches (Explorer's way): selected items inside
+/// it are unselected, unselected ones selected, and ones it stops reaching go back to how they
+/// were when the drag began.
+#[gpui::test]
+fn a_ctrl_marquee_flips_what_it_reaches(cx: &mut TestAppContext) {
+    use gpui::{Modifiers, MouseButton, point, px};
+    let fs = FakeFs::new();
+    fs.insert_many(r"C:\m", 6);
+    let (view, cx) = setup(cx, fs, Arc::default(), r"C:\m");
+    wait_until(cx, &view, "load", loaded(r"C:\m"));
+    cx.run_until_parked();
+    let (bounds, row) = view.update(cx, |v, _| (v.list_bounds_for_test(), v.row_height()));
+    // The items in the order the rows show them.
+    let all: Vec<String> = view.update(cx, |v, _| {
+        v.view()
+            .map_or_default(|view| view.iter().map(|e| e.name.to_string()).collect())
+    });
+    assert_eq!(all.len(), 6, "{all:?}");
+    // The first four rows are selected before the drag.
+    view.update(cx, |v, _| {
+        v.selection
+            .select_names(all[..4].iter().map(|n| Arc::from(n.as_str())));
+    });
+    let x = bounds.left() + px(200.);
+    let at = |rows: f32| point(x, bounds.top() + row * rows);
+    let pick = |ixs: &[usize]| -> Vec<String> { ixs.iter().map(|&i| all[i].clone()).collect() };
+    // From the empty space below the rows up to the middle of the third row: the box reaches
+    // rows 3 and 4 (selected, so they leave the selection) and 5 and 6 (they join it).
+    cx.simulate_mouse_down(at(6.5), MouseButton::Left, Modifiers::control());
+    cx.simulate_mouse_move(at(2.5), Some(MouseButton::Left), Modifiers::control());
+    assert_eq!(
+        view.update(cx, |v, _| selected_names(v)),
+        pick(&[0, 1, 4, 5])
+    );
+    // The box shrinks to rows 5 and 6: rows 3 and 4 are selected again, 5 and 6 flipped.
+    cx.simulate_mouse_move(at(4.5), Some(MouseButton::Left), Modifiers::control());
+    assert_eq!(
+        view.update(cx, |v, _| selected_names(v)),
+        pick(&[0, 1, 2, 3, 4, 5])
+    );
+    // And to rows 4 to 6: row 4 leaves the selection, 5 and 6 join it.
+    cx.simulate_mouse_move(at(3.5), Some(MouseButton::Left), Modifiers::control());
+    cx.simulate_mouse_up(at(3.5), MouseButton::Left, Modifiers::control());
+    assert_eq!(
+        view.update(cx, |v, _| selected_names(v)),
+        pick(&[0, 1, 2, 4, 5])
+    );
+}
+
 /// Details rows end with their last column, like Explorer's: the row (and its selection wash)
 /// covers the columns, and the list right of them is blank background, so a click there clears
 /// the selection and a right-click opens the folder's menu.
@@ -1716,6 +1769,146 @@ fn a_localized_folder_sorts_jumps_and_renames_by_its_shown_name(cx: &mut TestApp
         Some(("Documents".to_owned(), "Aardvark".to_owned())),
         "the shown name is edited"
     );
+}
+
+/// A folder on another disk with a `desktop.ini` that names it (the Downloads folder, renamed in
+/// File Explorer): its parent's listing, `attributes` on the folder, and the file.
+fn disk_with_renamed_folder(attributes: u32, value: &str) -> Arc<FakeFs> {
+    let fs = FakeFs::new();
+    fs.insert_dir(
+        r"E:\Disk",
+        vec![Entry::new("Downloads", EntryKind::Dir, 0, None, attributes)],
+    );
+    fs.insert_dir(r"E:\Disk\Downloads", vec![file("a.txt", 1)]);
+    let text = format!(
+        "[.ShellClassInfo]\r\nLocalizedResourceName={value}\r\nIconResource=SHELL32.dll,4\r\n"
+    );
+    let mut ini = vec![0xFF, 0xFE];
+    ini.extend(text.encode_utf16().flat_map(u16::to_le_bytes));
+    fs.set_content(r"E:\Disk\Downloads\desktop.ini", ini);
+    fs
+}
+
+/// What the tab and the path bar call the folder `view` shows, and the path it is on.
+fn tab_and_path_bar_name(view: &Entity<Explorer>, cx: &mut VisualTestContext) -> (String, String) {
+    view.update(cx, |v, _| {
+        let path = v.current_path().map_or_default(Path::to_path_buf);
+        (v.folder_title().to_string(), v.path_label(&path))
+    })
+}
+
+/// #2125: a folder a `desktop.ini` names, entered from its parent's list, is called by that name
+/// in the tab and the path bar, as in the list it was chosen in; it still opens on its own path.
+#[gpui::test]
+#[cfg_attr(not(windows), ignore = "written with Windows paths")]
+fn an_entered_folder_keeps_the_name_its_desktop_ini_gives_it(cx: &mut TestAppContext) {
+    for attributes in [0x1, 0x4, 0x1 | 0x10] {
+        let fs = disk_with_renamed_folder(attributes, "Zu Sortieren");
+        let (view, cx) = setup(cx, fs, Arc::new(FakeShell::default()), r"E:\Disk");
+        wait_until(cx, &view, "the disk", loaded(r"E:\Disk"));
+        view.update(cx, |e, cx| {
+            e.navigate(PathBuf::from(r"E:\Disk\Downloads"), NavKind::New, cx);
+        });
+        wait_until(cx, &view, "entered", |v| {
+            loaded(r"E:\Disk\Downloads")(v) && v.folder_title() == "Zu Sortieren"
+        });
+        let (tab, bar) = tab_and_path_bar_name(&view, cx);
+        assert_eq!(
+            (tab.as_str(), bar.as_str()),
+            ("Zu Sortieren", "Zu Sortieren")
+        );
+        assert_eq!(
+            view.update(cx, |v, _| v.current_path().map(Path::to_path_buf)),
+            Some(PathBuf::from(r"E:\Disk\Downloads")),
+            "the path is the folder's own"
+        );
+    }
+}
+
+/// #2125: a folder that is neither read-only nor system isn't read for a name, as in File
+/// Explorer, wherever it is entered from: the list, the tab and the path bar all say its own.
+#[gpui::test]
+#[cfg_attr(not(windows), ignore = "written with Windows paths")]
+fn an_unmarked_folder_keeps_its_own_name(cx: &mut TestAppContext) {
+    let fs = disk_with_renamed_folder(0x10, "Zu Sortieren");
+    let (view, cx) = setup(cx, fs, Arc::new(FakeShell::default()), r"E:\Disk");
+    wait_until(cx, &view, "the disk", loaded(r"E:\Disk"));
+    for _ in 0..4 {
+        cx.run_until_parked();
+    }
+    let listed = view.update(cx, |v, _| {
+        let entries = v.model.as_ref().map(|m| Arc::clone(&m.entries));
+        entries.map_or_default(|e| {
+            e.iter()
+                .map(|e| v.shown_name_of(e).to_string())
+                .collect::<Vec<_>>()
+        })
+    });
+    assert_eq!(
+        listed,
+        ["Downloads"],
+        "the list shows the folder's own name"
+    );
+    view.update(cx, |e, cx| {
+        e.navigate(PathBuf::from(r"E:\Disk\Downloads"), NavKind::New, cx);
+    });
+    wait_until(cx, &view, "entered", loaded(r"E:\Disk\Downloads"));
+    for _ in 0..4 {
+        cx.run_until_parked();
+    }
+    let (tab, bar) = tab_and_path_bar_name(&view, cx);
+    assert_eq!((tab.as_str(), bar.as_str()), ("Downloads", "Downloads"));
+}
+
+/// #2125: a folder opened without its parent ever being listed (typed in, or restored with the
+/// tabs) is named by its own `desktop.ini`, read once it is open; the same condition holds.
+#[gpui::test]
+#[cfg_attr(not(windows), ignore = "written with Windows paths")]
+fn a_folder_opened_directly_is_named_by_its_own_desktop_ini(cx: &mut TestAppContext) {
+    let fs = disk_with_renamed_folder(0x1, "Zu Sortieren");
+    let (view, cx) = setup(cx, fs, Arc::new(FakeShell::default()), r"E:\Disk\Downloads");
+    wait_until(cx, &view, "named", |v| {
+        loaded(r"E:\Disk\Downloads")(v) && v.folder_title() == "Zu Sortieren"
+    });
+    let (tab, bar) = tab_and_path_bar_name(&view, cx);
+    assert_eq!(
+        (tab.as_str(), bar.as_str()),
+        ("Zu Sortieren", "Zu Sortieren")
+    );
+}
+
+/// [`a_folder_opened_directly_is_named_by_its_own_desktop_ini`] for a folder that isn't marked.
+#[gpui::test]
+#[cfg_attr(not(windows), ignore = "written with Windows paths")]
+fn a_folder_opened_directly_without_the_mark_keeps_its_own_name(cx: &mut TestAppContext) {
+    let fs = disk_with_renamed_folder(0x10, "Zu Sortieren");
+    let (view, cx) = setup(cx, fs, Arc::new(FakeShell::default()), r"E:\Disk\Downloads");
+    wait_until(cx, &view, "load", loaded(r"E:\Disk\Downloads"));
+    for _ in 0..4 {
+        cx.run_until_parked();
+    }
+    let (tab, bar) = tab_and_path_bar_name(&view, cx);
+    assert_eq!(
+        (tab.as_str(), bar.as_str()),
+        ("Downloads", "Downloads"),
+        "not marked"
+    );
+}
+
+/// #2125: a name written as a resource string (`@shell32.dll,-21798`) is the string Windows
+/// finds there, in the tab as in the list; a plain one is used as it is.
+#[cfg(windows)]
+#[gpui::test]
+fn a_resource_string_name_reads_the_same_in_the_tab_and_the_list(cx: &mut TestAppContext) {
+    let value = r"@%SystemRoot%\system32\shell32.dll,-21798";
+    let wanted = crate::platform::sys::resolve_indirect_string(value);
+    assert!(!wanted.starts_with('@'), "the string resolves: {wanted:?}");
+    let fs = disk_with_renamed_folder(0x1, value);
+    let (view, cx) = setup(cx, fs, Arc::new(FakeShell::default()), r"E:\Disk\Downloads");
+    wait_until(cx, &view, "load", loaded(r"E:\Disk\Downloads"));
+    wait_until(cx, &view, "named", |v| v.folder_title() == wanted.as_str());
+    let (tab, bar) = tab_and_path_bar_name(&view, cx);
+    assert_eq!((tab, bar), (wanted.clone(), wanted));
 }
 
 /// #1345: a name cut right after its leading dash was shown as a lone "…": the cut removes the

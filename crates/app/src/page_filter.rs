@@ -1,3 +1,7 @@
+// Copyright (C) 2026 Koimsurai
+// SPDX-License-Identifier: AGPL-3.0-only
+// Additional terms under section 7 of the license: see NOTICE.
+
 //! The search box as one interface every page plugs into (#559).
 //!
 //! A page says what the box does there and what it says ([`FilterPage`]): whether typing filters
@@ -184,9 +188,10 @@ impl SearchBox {
         window.start_window_move();
     }
 
-    /// The text typed (without an IME composition in progress).
+    /// The text typed (without an IME composition in progress, except a Korean syllable, see
+    /// `TextInput::query_text`).
     pub(crate) fn query(&self, cx: &App) -> String {
-        self.input.read(cx).committed_text()
+        self.input.read(cx).query_text()
     }
 
     /// Whether the keyboard is in the box.

@@ -1,3 +1,7 @@
+// Copyright (C) 2026 hoagio107 (Arke Fork)
+// SPDX-License-Identifier: AGPL-3.0-only
+// Additional terms under section 7 of the license: see NOTICE.
+
 //! Fork release helpers: generating update signing keypairs (`cargo xtask keygen`) and building
 //! `arke_dialog.dll` so `crates/app/build.rs` embeds it inside `arke.exe`.
 

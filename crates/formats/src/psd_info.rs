@@ -1,3 +1,7 @@
+// Copyright (C) 2026 hoagio107 (Arke Fork)
+// SPDX-License-Identifier: AGPL-3.0-only
+// Additional terms under section 7 of the license: see NOTICE.
+
 //! Photoshop (`PSD` / `PSB`) 26-byte header metadata parser for Arke's print/design inspector.
 
 use std::io::Read;

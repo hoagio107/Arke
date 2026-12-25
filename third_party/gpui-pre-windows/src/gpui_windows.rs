@@ -1,6 +1,7 @@
 #![cfg(target_os = "windows")]
 
 mod clipboard;
+mod close_steps;
 mod destination_list;
 mod dialog;
 mod direct_manipulation;
@@ -27,6 +28,7 @@ mod window;
 mod wrapper;
 
 pub(crate) use clipboard::*;
+pub(crate) use close_steps::*;
 pub(crate) use destination_list::*;
 pub(crate) use direct_write::*;
 pub(crate) use directx_atlas::*;
@@ -41,14 +43,23 @@ pub(crate) use platform::*;
 pub(crate) use system_notifications::*;
 pub(crate) use system_settings::*;
 pub(crate) use touch::*;
+// Arke: where a finger is, for a drag out to other programs (see `begin_modal_drag`).
+pub use touch::touch_contact;
 pub(crate) use util::*;
 pub(crate) use vsync::*;
 pub(crate) use window::*;
 pub(crate) use wrapper::*;
 
 pub use platform::WindowsPlatform;
-// Arke: the adapter windows render with, for textures other processes share (`gpui::SharedTexture`).
-pub use directx_devices::adapter_luid;
+// Arke: the adapter windows render with, for textures other processes share (`gpui::SharedTexture`),
+// and a way to wait for the devices made ahead, no longer than the first window does.
+pub use directx_devices::{adapter_luid, when_devices_ready};
+// Arke: letting the GPU devices go while no window is needed, and making them again ahead of one
+// (see `platform.rs`).
+// The same detector tells the app as the user goes away and comes back.
+pub use platform::{on_user_presence, prepare_gpu, release_gpu_when_idle};
+// Arke: a minimized window's swap chain given back when memory is short (see `window.rs`).
+pub use window::release_minimized_surface;
 // Arke: the keys and the effect of drags from other programs (see `drop_effect.rs`).
 pub use drop_effect::{DropEffect, drop_allows, dragged_with_right_button, set_drop_effect};
 // Arke: drops of virtual files (see `virtual_drop.rs`).
@@ -66,6 +77,6 @@ pub use dispatcher::run_tasks_in_nested_loop;
 // the app's cleanup as a window is destroyed.
 pub use window::{COPYDATA_ID, set_copydata_handler, set_destroy_handler};
 // Arke: what the UI thread is busy with, for the app's stall log (see `ui_activity.rs`).
-pub use ui_activity::{UiActivity, UiWork, message_name, ui_activity};
+pub use ui_activity::{UiActivity, UiWork, message_name, ui_activity, wait_for_busy};
 
 pub(crate) use windows::Win32::Foundation::HWND;

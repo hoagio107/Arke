@@ -1,5 +1,9 @@
-//! Fork satellite module for Explorer context menu: Tags, Edit note, Add to collection, and
-//! Find duplicates entries & command dispatch.
+// Copyright (C) 2026 hoagio107 (Arke Fork)
+// SPDX-License-Identifier: AGPL-3.0-only
+// Additional terms under section 7 of the license: see NOTICE.
+
+//! Fork satellite module for Explorer context menu: Edit note, Add to collection, Batch rename,
+//! Check locking apps, Disk usage, and Find duplicates entries & command dispatch.
 
 use std::path::{Path, PathBuf};
 
@@ -7,12 +11,13 @@ use gpui::{App, Context};
 use rust_i18n::t;
 
 use super::access::own_access;
-use super::{MenuCommand, MenuEntry, checked_item, item, lab};
+use super::{MenuCommand, MenuEntry, item, lab};
 use crate::assets::Icon;
 use crate::explorer::{Explorer, ExplorerEvent};
 
-/// Adds Tags, Edit note, Add to collection, and Find duplicates entries to the Explorer context
-/// menu (skipped in Open/Save picker windows) without perturbing upstream menu ordering.
+/// Adds Edit note, Add to collection, Batch rename, Check locks, Disk usage, and Find duplicates
+/// entries to the Explorer context menu (skipped in Open/Save picker windows) without perturbing
+/// upstream menu ordering. Official Tags are provided by `explorer/menu/tags.rs`.
 pub(super) fn add_catalog_items(
     entries: &mut Vec<MenuEntry>,
     targets: &[(PathBuf, bool)],
@@ -33,8 +38,6 @@ pub(super) fn add_catalog_items(
     let paths: Vec<PathBuf> = targets.iter().map(|(p, _)| p.clone()).collect();
 
     if !paths.is_empty() {
-        extra.push(build_tags_submenu(&paths, cat_store.as_ref(), cx));
-
         if !search_mode {
             extra.push(item(
                 lab("batch_rename", t!("batch_rename.menu")),
@@ -114,48 +117,9 @@ pub(super) fn add_catalog_items(
     entries.splice(at..at, extra);
 }
 
-fn build_tags_submenu(
-    paths: &[PathBuf],
-    cat_store: Option<&gpui::Entity<crate::catalog_store::CatalogStore>>,
-    cx: &App,
-) -> MenuEntry {
-    use MenuCommand as C;
-    let mut tag_children: Vec<MenuEntry> = Vec::new();
-    if let Some(store) = cat_store {
-        let cat = store.read(cx);
-        for tag in cat.tags() {
-            let all_tagged = paths.iter().all(|p| cat.has_tag(p, tag.id));
-            tag_children.push(checked_item(
-                tag.name.clone(),
-                None,
-                C::ToggleTag(tag.id),
-                all_tagged,
-            ));
-        }
-        if !tag_children.is_empty() {
-            tag_children.push(MenuEntry::Separator);
-        }
-    }
-    tag_children.push(item(t!("catalog.new_tag"), None, C::NewTag));
-    let tags_label = t!("catalog.tags");
-    let tags_access = own_access("catalog_tags", &tags_label, None);
-    MenuEntry::Submenu {
-        label: tags_label.into(),
-        access: tags_access,
-        enabled: true,
-        icon: None,
-        glyph: Some(Icon::Accent),
-        children: tag_children,
-        shell: false,
-        lazy: None,
-        key: None,
-        pin: None,
-    }
-}
-
 impl Explorer {
-    /// Executes a catalog-related context menu command (`ToggleTag`, `NewTag`, `EditNote`,
-    /// `AddToCollection`, `NewCollection`, `FindDuplicates`).
+    /// Executes a catalog-related context menu command (`EditNote`, `AddToCollection`,
+    /// `NewCollection`, `FindDuplicates`, `AnalyzeDiskUsage`, `CheckLocks`).
     pub(super) fn run_catalog_command(
         &mut self,
         cmd: MenuCommand,
@@ -164,18 +128,6 @@ impl Explorer {
     ) {
         use MenuCommand as C;
         match cmd {
-            C::ToggleTag(tag_id) => {
-                let paths: Vec<PathBuf> = targets.into_iter().map(|(p, _)| p).collect();
-                if !paths.is_empty() {
-                    crate::catalog_store::CatalogStore::global(cx).update(cx, |cat, cx| {
-                        cat.toggle_tag_for_all(&paths, tag_id, cx);
-                    });
-                }
-            }
-            C::NewTag => {
-                let paths: Vec<PathBuf> = targets.into_iter().map(|(p, _)| p).collect();
-                cx.emit(ExplorerEvent::OpenTagDialog { paths });
-            }
             C::EditNote => {
                 if let Some((path, _)) = targets.into_iter().next() {
                     cx.emit(ExplorerEvent::OpenNoteDialog { path });

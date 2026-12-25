@@ -34,7 +34,7 @@ GPU 繪製，用 Rust 寫成，只有一個小小的執行檔。</p>
 | **安裝版** | [arke-setup.exe](https://github.com/Koimsurai/Arke/releases/latest/download/arke-setup.exe) | [arke-arm64-setup.exe](https://github.com/Koimsurai/Arke/releases/latest/download/arke-arm64-setup.exe) |
 | **免安裝版** | [arke.exe](https://github.com/Koimsurai/Arke/releases/latest/download/arke.exe) | [arke-arm64.exe](https://github.com/Koimsurai/Arke/releases/latest/download/arke-arm64.exe) |
 
-不確定選哪個？大多數電腦是 x64。
+不確定選哪個？大多數電腦是 x64。需要 Windows 10 1809、Windows Server 2019 或更新的版本。
 
 [所有版本](https://github.com/Koimsurai/Arke/releases) · [Scoop](#安裝) · [Linux 預覽版](#linux-預覽版)
 
@@ -263,5 +263,8 @@ Arke 是播客 [Windows Weekly 第 1013 集](https://twit.tv/shows/windows-weekl
 
 [AGPL-3.0](LICENSE)。第三方授權聲明見 [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md)，相依套件的授權條款見
 [THIRD_PARTY_LICENSES.md](THIRD_PARTY_LICENSES.md)。
+
+你可以 fork 並修改 Arke。公開發佈修改版時，請保留版權聲明、註明是修改版，並換上自己的名稱和標誌：見
+[NOTICE](NOTICE) 和 [TRADEMARK.md](TRADEMARK.md)。
 
 Copyright © 2026 Koimsurai ([NOTICE](NOTICE))

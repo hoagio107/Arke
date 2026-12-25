@@ -1,3 +1,7 @@
+// Copyright (C) 2026 Koimsurai
+// SPDX-License-Identifier: AGPL-3.0-only
+// Additional terms under section 7 of the license: see NOTICE.
+
 //! Screen reader support: roles, names and states for the accessibility tree.
 //!
 //! GPUI builds an AccessKit tree (UI Automation on Windows) from elements that have both an `id`
@@ -184,6 +188,19 @@ pub trait A11yExt: StatefulInteractiveElement + Sized {
         // AccessKit reads a label's text from its value, not its name.
         let text = text();
         self.a11y(Role::Label, text.clone())
+            .a11y_node(move |node| node.set_value(text))
+    }
+
+    /// Text a screen reader reaches that is only the text: a label node with the text as its value
+    /// and no name, so it never shares a name with a control that the same words name (a settings
+    /// row's title and its switch). Only while a client is attached.
+    #[must_use]
+    fn a11y_text_only(self, text: impl FnOnce() -> String) -> Self {
+        if !active() {
+            return self;
+        }
+        let text = text();
+        self.role(Role::Label)
             .a11y_node(move |node| node.set_value(text))
     }
 

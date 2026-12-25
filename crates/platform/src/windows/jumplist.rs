@@ -1,3 +1,7 @@
+// Copyright (C) 2026 Koimsurai
+// SPDX-License-Identifier: AGPL-3.0-only
+// Additional terms under section 7 of the license: see NOTICE.
+
 //! Taskbar jump list: favorite and recent folders that open in Arke, plus a "New window" task.
 //!
 //! Uses `ICustomDestinationList`; Windows stores the list in the Recent folder, no registry
@@ -139,7 +143,7 @@ pub fn update(
     recent: &[PathBuf],
     labels: &Labels<'_>,
 ) -> Result<(), crate::error::PlatformError> {
-    let exe = std::env::current_exe()?;
+    let exe = crate::paths::own_exe()?;
     let _com = crate::windows::fileops::Com::init()?;
     let folder_icon = (r"%SystemRoot%\System32\imageres.dll", 3);
     // Every COM call below runs on this thread, where COM is initialized; all interfaces are

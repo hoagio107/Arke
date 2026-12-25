@@ -1,3 +1,7 @@
+// Copyright (C) 2026 hoagio107 (Arke Fork)
+// SPDX-License-Identifier: AGPL-3.0-only
+// Additional terms under section 7 of the license: see NOTICE.
+
 //! Cross-platform facade for NTFS Alternate Data Streams (`:arke.tags` and `:arke.note`).
 //!
 //! Mirroring Arke catalog tags and notes into NTFS streams lets metadata travel with local NTFS

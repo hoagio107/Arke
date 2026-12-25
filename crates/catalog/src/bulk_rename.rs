@@ -1,3 +1,7 @@
+// Copyright (C) 2026 hoagio107 (Arke Fork)
+// SPDX-License-Identifier: AGPL-3.0-only
+// Additional terms under section 7 of the license: see NOTICE.
+
 //! Pure-Rust PowerRename-style bulk rename engine with wildcard capture groups, dynamic tokens,
 //! case transformation, full Windows filename validation, collision detection, and cycle-safe
 //! staged execution planning.

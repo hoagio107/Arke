@@ -1,3 +1,7 @@
+// Copyright (C) 2026 hoagio107 (Arke Fork)
+// SPDX-License-Identifier: AGPL-3.0-only
+// Additional terms under section 7 of the license: see NOTICE.
+
 //! Host-process side of the picker IPC: creates a local-only named pipe, spawns `arke.exe --pick
 //! <pipe>`, verifies the connected client is the expected `arke.exe`, and pumps the calling
 //! thread's Windows message queue while waiting for the response so the host app stays responsive.

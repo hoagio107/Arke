@@ -17,6 +17,8 @@ win_library.folder_count:
   it: "Raccolta Windows · %{count} posizioni"
   pl: "Biblioteka Windows · %{count} lokalizacje"
   uk: "Бібліотека Windows · %{count} розташувань"
+  cs: "Knihovna Windows · %{count} umístění"
+  sk: "Knižnica Windows · %{count} umiestnení"
 dialog_admin.title:
   en: "Administrator apps (all users)"
   zh-TW: "系統管理員應用程式（所有使用者）"
@@ -33,6 +35,8 @@ dialog_admin.title:
   it: "App amministratore (tutti gli utenti)"
   pl: "Aplikacje administratora (wszyscy użytkownicy)"
   uk: "Програми з правами адміністратора (усі користувачі)"
+  cs: "Aplikace správce (všichni uživatelé)"
+  sk: "Aplikácie správcu (všetci používatelia)"
 dialog_admin.enable:
   en: "Enable (UAC)…"
   zh-TW: "啟用（UAC）…"
@@ -49,6 +53,8 @@ dialog_admin.enable:
   it: "Attiva (UAC)…"
   pl: "Włącz (UAC)…"
   uk: "Увімкнути (UAC)…"
+  cs: "Zapnout (UAC)…"
+  sk: "Zapnúť (UAC)…"
 dialog_admin.disable:
   en: "Disable (UAC)…"
   zh-TW: "停用（UAC）…"
@@ -65,6 +71,8 @@ dialog_admin.disable:
   it: "Disattiva (UAC)…"
   pl: "Wyłącz (UAC)…"
   uk: "Вимкнути (UAC)…"
+  cs: "Vypnout (UAC)…"
+  sk: "Vypnúť (UAC)…"
 dialog_admin.desc_on:
   en: "Enabled in HKLM: elevated apps and 32-bit apps also use Arke's Open/Save dialog."
   zh-TW: "已在 HKLM 啟用：以系統管理員執行的應用程式與 32 位元應用程式也會使用 Arke 的開啟/儲存對話方塊。"
@@ -81,6 +89,8 @@ dialog_admin.desc_on:
   it: "Attivato in HKLM: anche le app con privilegi elevati e le app a 32 bit usano le finestre Apri/Salva di Arke."
   pl: "Włączono w HKLM: aplikacje z podwyższonymi uprawnieniami i 32-bitowe również używają okien Otwórz/Zapisz Arke."
   uk: "Увімкнено в HKLM: програми з правами адміністратора та 32-розрядні програми також використовують діалоги Arke."
+  cs: "Zapnuto v HKLM: aplikace se zvýšenými právy a 32bitové aplikace také používají dialog Otevřít/Uložit Arke."
+  sk: "Zapnuté v HKLM: aplikácie so zvýšenými právami a 32-bitové aplikácie tiež používajú dialóg Otvoriť/Uložiť Arke."
 dialog_admin.desc_off:
   en: "Register Arke's file dialog machine-wide so elevated Administrator apps use Arke too. Requires UAC approval."
   zh-TW: "將 Arke 檔案對話方塊註冊到整個系統，使系統管理員應用程式也使用 Arke。需要 UAC 授權。"
@@ -97,6 +107,8 @@ dialog_admin.desc_off:
   it: "Registra la finestra file di Arke a livello di sistema così anche le app con privilegi elevati usano Arke. Richiede approvazione UAC."
   pl: "Zarejestruj okno plików Arke dla całego komputera, aby aplikacje administratora też używały Arke. Wymaga zatwierdzenia UAC."
   uk: "Зареєструвати діалог файлів Arke для всієї системи, щоб програми адміністратора теж використовували Arke. Потрібне підтвердження UAC."
+  cs: "Zaregistrovat souborový dialog Arke pro celý systém, aby jej používaly i aplikace správce. Vyžaduje schválení UAC."
+  sk: "Zaregistrovať súborový dialóg Arke pre celý systém, aby ho používali aj aplikácie správcu. Vyžaduje schválenie UAC."
 network_page.title:
   en: "Network"
   zh-TW: "網路"
@@ -113,6 +125,8 @@ network_page.title:
   it: "Rete"
   pl: "Sieć"
   uk: "Мережа"
+  cs: "Síť"
+  sk: "Sieť"
 network_page.browse_lan:
   en: "Browse local network"
   zh-TW: "瀏覽區域網路"
@@ -129,6 +143,8 @@ network_page.browse_lan:
   it: "Esplora rete locale"
   pl: "Przeglądaj sieć lokalną"
   uk: "Оглянути локальну мережу"
+  cs: "Procházet místní síť"
+  sk: "Prehliadať miestnu sieť"
 network_page.scanning:
   en: "Scanning local network for computers and NAS devices…"
   zh-TW: "正在掃描區域網路中的電腦與 NAS 裝置…"
@@ -145,6 +161,8 @@ network_page.scanning:
   it: "Scansione della rete locale per computer e dispositivi NAS…"
   pl: "Skanowanie sieci lokalnej w poszukiwaniu komputerów i urządzeń NAS…"
   uk: "Сканування локальної мережі для пошуку комп'ютерів і NAS…"
+  cs: "Hledání počítačů a zařízení NAS v místní síti…"
+  sk: "Hľadanie počítačov a zariadení NAS v miestnej sieti…"
 network_page.found_count:
   en: "%{count} devices found on local network"
   zh-TW: "在區域網路中找到 %{count} 台裝置"
@@ -161,6 +179,8 @@ network_page.found_count:
   it: "%{count} dispositivi trovati nella rete locale"
   pl: "Znaleziono %{count} urządzeń w sieci lokalnej"
   uk: "Знайдено %{count} пристроїв у локальній мережі"
+  cs: "V místní síti nalezeno %{count} zařízení"
+  sk: "V miestnej sieti sa našlo %{count} zariadení"
 network_page.connect:
   en: "Connect…"
   zh-TW: "連線…"
@@ -177,6 +197,8 @@ network_page.connect:
   it: "Connetti…"
   pl: "Połącz…"
   uk: "Підключитися…"
+  cs: "Připojit…"
+  sk: "Pripojiť…"
 network_page.rescan:
   en: "Scan again"
   zh-TW: "重新掃描"
@@ -193,6 +215,8 @@ network_page.rescan:
   it: "Scansiona di nuovo"
   pl: "Skanuj ponownie"
   uk: "Сканувати знову"
+  cs: "Skenovat znovu"
+  sk: "Skenovať znova"
 network_page.saved_heading:
   en: "Connected & recent shares"
   zh-TW: "已連線與最近的共用資料夾"
@@ -209,6 +233,8 @@ network_page.saved_heading:
   it: "Condivisioni connesse e recenti"
   pl: "Połączone i ostatnie udziały"
   uk: "Підключені та нещодавні спільні ресурси"
+  cs: "Připojené a nedávné sdílené složky"
+  sk: "Pripojené a nedávne zdieľané priečinky"
 network_page.discovered_heading:
   en: "Computers & NAS on this network"
   zh-TW: "此網路上的電腦與 NAS"
@@ -225,6 +251,8 @@ network_page.discovered_heading:
   it: "Computer e NAS su questa rete"
   pl: "Komputery i NAS w tej sieci"
   uk: "Комп'ютери та NAS у цій мережі"
+  cs: "Počítače a NAS v této síti"
+  sk: "Počítače a NAS v tejto sieti"
 network_page.none_found:
   en: "No devices responded to WS-Discovery or mDNS. Make sure Network Discovery is enabled, or click Connect… to enter a \\\\server address directly."
   zh-TW: "沒有裝置回應 WS-Discovery 或 mDNS。請確認已開啟網路探索，或按一下「連線…」直接輸入 \\\\伺服器位址。"
@@ -241,6 +269,8 @@ network_page.none_found:
   it: "Nessun dispositivo ha risposto a WS-Discovery o mDNS. Verifica che l'individuazione rete sia attiva oppure fai clic su Connetti… per inserire un indirizzo \\\\server."
   pl: "Żadne urządzenie nie odpowiedziało na WS-Discovery ani mDNS. Upewnij się, że odnajdywanie sieci jest włączone, lub kliknij Połącz…, aby wpisać adres \\\\server."
   uk: "Жоден пристрій не відповів на WS-Discovery або mDNS. Переконайтеся, що виявлення мережі увімкнено, або натисніть «Підключитися…», щоб ввести адресу \\\\server."
+  cs: "Žádné zařízení neodpovědělo na WS-Discovery ani mDNS. Zkontrolujte zjišťování sítě nebo klikněte na Připojit… pro zadání adresy \\\\server přímo."
+  sk: "Žiadne zariadenie neodpovedalo na WS-Discovery ani mDNS. Skontrolujte zisťovanie siete alebo kliknite na Pripojiť… na zadanie adresy \\\\server priamo."
 batch_rename.menu:
   en: "Batch rename…"
   zh-TW: "批次重新命名…"
@@ -257,6 +287,8 @@ batch_rename.menu:
   it: "Rinomina in blocco…"
   pl: "Zmień nazwy wsadowo…"
   uk: "Групове перейменування…"
+  cs: "Hromadné přejmenování…"
+  sk: "Hromadné premenovanie…"
 batch_rename.title:
   en: "Batch rename"
   zh-TW: "批次重新命名"
@@ -273,6 +305,8 @@ batch_rename.title:
   it: "Rinomina in blocco"
   pl: "Zmiana nazw wsadowo"
   uk: "Групове перейменування"
+  cs: "Hromadné přejmenování"
+  sk: "Hromadné premenovanie"
 batch_rename.find:
   en: "Find"
   zh-TW: "尋找"
@@ -289,6 +323,8 @@ batch_rename.find:
   it: "Trova"
   pl: "Znajdź"
   uk: "Знайти"
+  cs: "Najít"
+  sk: "Nájsť"
 batch_rename.find_placeholder:
   en: "Text or * wildcard pattern"
   zh-TW: "文字或 * 萬用字元樣式"
@@ -305,6 +341,8 @@ batch_rename.find_placeholder:
   it: "Testo o modello con caratteri jolly *"
   pl: "Tekst lub wzorzec z symbolem *"
   uk: "Текст або шаблон із *"
+  cs: "Text nebo vzor se zástupným znakem *"
+  sk: "Text alebo vzor so zástupným znakom *"
 batch_rename.replace:
   en: "Replace with"
   zh-TW: "取代為"
@@ -321,6 +359,8 @@ batch_rename.replace:
   it: "Sostituisci con"
   pl: "Zamień na"
   uk: "Замінити на"
+  cs: "Nahradit za"
+  sk: "Nahradiť za"
 batch_rename.replace_placeholder:
   en: "Replacement ({1}, {n}, {date}…)"
   zh-TW: "取代文字（{1}、{n}、{date}…）"
@@ -337,6 +377,8 @@ batch_rename.replace_placeholder:
   it: "Sostituzione ({1}, {n}, {date}…)"
   pl: "Zamiennik ({1}, {n}, {date}…)"
   uk: "Заміна ({1}, {n}, {date}…)"
+  cs: "Náhrada ({1}, {n}, {date}…)"
+  sk: "Náhrada ({1}, {n}, {date}…)"
 batch_rename.prefix:
   en: "Prefix"
   zh-TW: "前置詞"
@@ -353,6 +395,8 @@ batch_rename.prefix:
   it: "Prefisso"
   pl: "Prefiks"
   uk: "Префікс"
+  cs: "Předpona"
+  sk: "Predpona"
 batch_rename.prefix_placeholder:
   en: "Added before name"
   zh-TW: "加在名稱前方"
@@ -369,6 +413,8 @@ batch_rename.prefix_placeholder:
   it: "Aggiunto prima del nome"
   pl: "Dodane przed nazwą"
   uk: "Додається перед ім'ям"
+  cs: "Přidáno před název"
+  sk: "Pridané pred názov"
 batch_rename.suffix:
   en: "Suffix"
   zh-TW: "後置詞"
@@ -385,6 +431,8 @@ batch_rename.suffix:
   it: "Suffisso"
   pl: "Sufiks"
   uk: "Суфікс"
+  cs: "Přípona"
+  sk: "Prípona"
 batch_rename.suffix_placeholder:
   en: "Added after name (e.g. _{n})"
   zh-TW: "加在名稱後方（例如 _{n}）"
@@ -401,6 +449,8 @@ batch_rename.suffix_placeholder:
   it: "Aggiunto dopo il nome (es. _{n})"
   pl: "Dodane po nazwie (np. _{n})"
   uk: "Додається після імені (напр. _{n})"
+  cs: "Přidáno za název (např. _{n})"
+  sk: "Pridané za názov (napr. _{n})"
 batch_rename.start:
   en: "Start"
   zh-TW: "起始"
@@ -417,6 +467,8 @@ batch_rename.start:
   it: "Inizio"
   pl: "Początek"
   uk: "Початок"
+  cs: "Začátek"
+  sk: "Začiatok"
 batch_rename.step:
   en: "Step"
   zh-TW: "間隔"
@@ -433,6 +485,8 @@ batch_rename.step:
   it: "Passo"
   pl: "Krok"
   uk: "Крок"
+  cs: "Krok"
+  sk: "Krok"
 batch_rename.pad:
   en: "Digits"
   zh-TW: "位數"
@@ -449,6 +503,8 @@ batch_rename.pad:
   it: "Cifre"
   pl: "Cyfry"
   uk: "Цифри"
+  cs: "Číslice"
+  sk: "Číslice"
 batch_rename.extension:
   en: "New extension"
   zh-TW: "新副檔名"
@@ -465,6 +521,8 @@ batch_rename.extension:
   it: "Nuova estensione"
   pl: "Nowe rozszerzenie"
   uk: "Нове розширення"
+  cs: "Nová přípona"
+  sk: "Nová prípona"
 batch_rename.ext_placeholder:
   en: "Leave empty to keep"
   zh-TW: "留空以保留原副檔名"
@@ -481,6 +539,8 @@ batch_rename.ext_placeholder:
   it: "Lascia vuoto per mantenere"
   pl: "Pozostaw puste, aby zachować"
   uk: "Залиште порожнім, щоб зберегти"
+  cs: "Ponechte prázdné pro zachování"
+  sk: "Nechajte prázdne na zachovanie"
 batch_rename.wildcards:
   en: "Wildcards (* ?)"
   zh-TW: "萬用字元 (* ?)"
@@ -497,6 +557,8 @@ batch_rename.wildcards:
   it: "Caratteri jolly (* ?)"
   pl: "Symbole wieloznaczne (* ?)"
   uk: "Шаблони (* ?)"
+  cs: "Zástupné znaky (* ?)"
+  sk: "Zástupné znaky (* ?)"
 batch_rename.match_case:
   en: "Match case"
   zh-TW: "區分大小寫"
@@ -513,6 +575,8 @@ batch_rename.match_case:
   it: "Maiuscole/minuscole"
   pl: "Uwzględnij wielkość liter"
   uk: "Враховувати регістр"
+  cs: "Rozlišovat velká/malá písmena"
+  sk: "Rozlišovať veľké/malé písmená"
 batch_rename.include_ext:
   en: "Include extension"
   zh-TW: "包含副檔名"
@@ -529,6 +593,8 @@ batch_rename.include_ext:
   it: "Includi estensione"
   pl: "Uwzględnij rozszerzenie"
   uk: "Включно з розширенням"
+  cs: "Zahrnout příponu"
+  sk: "Zahrnúť príponu"
 batch_rename.case_keep:
   en: "Keep case"
   zh-TW: "保留大小寫"
@@ -545,6 +611,8 @@ batch_rename.case_keep:
   it: "Mantieni"
   pl: "Bez zmian"
   uk: "Як є"
+  cs: "Zachovat"
+  sk: "Zachovať"
 batch_rename.case_lower:
   en: "lower"
   zh-TW: "小寫"
@@ -561,6 +629,8 @@ batch_rename.case_lower:
   it: "minuscolo"
   pl: "małe litery"
   uk: "малі літери"
+  cs: "malá písmena"
+  sk: "malé písmená"
 batch_rename.case_upper:
   en: "UPPER"
   zh-TW: "大寫"
@@ -577,6 +647,8 @@ batch_rename.case_upper:
   it: "MAIUSCOLO"
   pl: "WIELKIE LITERY"
   uk: "ВЕЛИКІ ЛІТЕРИ"
+  cs: "VELKÁ PÍSMENA"
+  sk: "VEĽKÉ PÍSMENÁ"
 batch_rename.case_title:
   en: "Title Case"
   zh-TW: "標題大小寫"
@@ -593,6 +665,8 @@ batch_rename.case_title:
   it: "Iniziali Maiuscole"
   pl: "Jak W Tytule"
   uk: "Кожне Слово З Великої"
+  cs: "První Velká"
+  sk: "Prvé Veľké"
 batch_rename.tokens_hint:
   en: "Tokens: {n}, {n:03}, {name}, {ext}, {parent}, {date} · Wildcard captures: {1}, {2}"
   zh-TW: "變數：{n}、{n:03}、{name}、{ext}、{parent}、{date} · 萬用字元群組：{1}、{2}"
@@ -609,6 +683,8 @@ batch_rename.tokens_hint:
   it: "Segnaposto: {n}, {n:03}, {name}, {ext}, {parent}, {date} · Gruppi jolly: {1}, {2}"
   pl: "Znaczniki: {n}, {n:03}, {name}, {ext}, {parent}, {date} · Przechwycenia: {1}, {2}"
   uk: "Токени: {n}, {n:03}, {name}, {ext}, {parent}, {date} · Групи шаблону: {1}, {2}"
+  cs: "Zástupné tokeny: {n}, {n:03}, {name}, {ext}, {parent}, {date} · Skupiny: {1}, {2}"
+  sk: "Zástupné tokeny: {n}, {n:03}, {name}, {ext}, {parent}, {date} · Skupiny: {1}, {2}"
 batch_rename.summary:
   en: "%{changed} of %{total} items will be renamed"
   zh-TW: "將重新命名 %{changed} / %{total} 個項目"
@@ -625,6 +701,8 @@ batch_rename.summary:
   it: "%{changed} di %{total} elementi verranno rinominati"
   pl: "Zmiana nazwy obejmie %{changed} z %{total} elementów"
   uk: "Буде перейменовано %{changed} із %{total} елементів"
+  cs: "Bude přejmenováno %{changed} z %{total} položek"
+  sk: "Bude premenovaných %{changed} z %{total} položiek"
 batch_rename.summary_conflicts:
   en: "%{count} naming conflict(s) — fix before renaming"
   zh-TW: "有 %{count} 個命名衝突 — 請先修正再重新命名"
@@ -641,6 +719,8 @@ batch_rename.summary_conflicts:
   it: "%{count} conflitti di nome — risolvi prima di rinominare"
   pl: "%{count} konfliktów nazw — popraw przed zmianą nazw"
   uk: "%{count} конфліктів імен — виправте перед перейменуванням"
+  cs: "%{count} konfliktů názvů — opravte před přejmenováním"
+  sk: "%{count} konfliktov názvov — opravte pred premenovaním"
 batch_rename.apply:
   en: "Rename"
   zh-TW: "重新命名"
@@ -657,6 +737,8 @@ batch_rename.apply:
   it: "Rinomina"
   pl: "Zmień nazwę"
   uk: "Перейменувати"
+  cs: "Přejmenovat"
+  sk: "Premenovať"
 batch_rename.apply_count:
   en: "Rename %{count}"
   zh-TW: "重新命名 %{count} 個項目"
@@ -673,6 +755,8 @@ batch_rename.apply_count:
   it: "Rinomina %{count}"
   pl: "Zmień nazwę (%{count})"
   uk: "Перейменувати %{count}"
+  cs: "Přejmenovat (%{count})"
+  sk: "Premenovať (%{count})"
 batch_rename.more_rows:
   en: "… and %{count} more items"
   zh-TW: "… 以及另外 %{count} 個項目"
@@ -689,6 +773,8 @@ batch_rename.more_rows:
   it: "… e altri %{count} elementi"
   pl: "… i jeszcze %{count} el."
   uk: "… і ще %{count} ел."
+  cs: "… a dalších %{count} položek"
+  sk: "… a ďalších %{count} položiek"
 batch_rename.err_empty:
   en: "Empty name"
   zh-TW: "名稱空白"
@@ -705,6 +791,8 @@ batch_rename.err_empty:
   it: "Nome vuoto"
   pl: "Pusta nazwa"
   uk: "Порожнє ім'я"
+  cs: "Prázdný název"
+  sk: "Prázdny názov"
 batch_rename.err_invalid:
   en: "Invalid name"
   zh-TW: "名稱無效"
@@ -721,6 +809,8 @@ batch_rename.err_invalid:
   it: "Nome non valido"
   pl: "Nieprawidłowa nazwa"
   uk: "Неприпустиме ім'я"
+  cs: "Neplatný název"
+  sk: "Neplatný názov"
 batch_rename.err_duplicate:
   en: "Duplicate"
   zh-TW: "重複"
@@ -737,6 +827,8 @@ batch_rename.err_duplicate:
   it: "Duplicato"
   pl: "Duplikat"
   uk: "Дублікат"
+  cs: "Duplikát"
+  sk: "Duplikát"
 batch_rename.err_exists:
   en: "Already exists"
   zh-TW: "已存在"
@@ -753,6 +845,8 @@ batch_rename.err_exists:
   it: "Esiste già"
   pl: "Już istnieje"
   uk: "Уже існує"
+  cs: "Již existuje"
+  sk: "Už existuje"
 vdisk.mount:
   en: "Mount"
   zh-TW: "掛載"
@@ -769,6 +863,8 @@ vdisk.mount:
   it: "Monta"
   pl: "Zamontuj"
   uk: "Змонтувати"
+  cs: "Připojit"
+  sk: "Pripojiť"
 vdisk.mounted:
   en: "Mounted %{name}"
   zh-TW: "已掛載 %{name}"
@@ -785,6 +881,8 @@ vdisk.mounted:
   it: "Montato %{name}"
   pl: "Zamontowano %{name}"
   uk: "Змонтовано %{name}"
+  cs: "Připojeno %{name}"
+  sk: "Pripojené %{name}"
 vdisk.mount_failed:
   en: "Couldn't mount %{name}: %{error}"
   zh-TW: "無法掛載 %{name}：%{error}"
@@ -801,6 +899,8 @@ vdisk.mount_failed:
   it: "Impossibile montare %{name}: %{error}"
   pl: "Nie można zamontować %{name}: %{error}"
   uk: "Не вдалося змонтувати %{name}: %{error}"
+  cs: "Nepodařilo se připojit %{name}: %{error}"
+  sk: "Nepodarilo sa pripojiť %{name}: %{error}"
 col.date_taken:
   en: "Date taken"
   zh-TW: "拍攝日期"
@@ -817,6 +917,8 @@ col.date_taken:
   it: "Data scatto"
   pl: "Data wykonania"
   uk: "Дата зйомки"
+  cs: "Datum pořízení"
+  sk: "Dátum nasnímania"
 col.duration:
   en: "Duration"
   zh-TW: "長度"
@@ -833,6 +935,8 @@ col.duration:
   it: "Durata"
   pl: "Czas trwania"
   uk: "Тривалість"
+  cs: "Délka"
+  sk: "Trvanie"
 col.bitrate:
   en: "Bitrate"
   zh-TW: "位元速率"
@@ -849,6 +953,8 @@ col.bitrate:
   it: "Bitrate"
   pl: "Przepływność"
   uk: "Бітрейт"
+  cs: "Datový tok"
+  sk: "Bitová rýchlosť"
 col.cloud_status:
   en: "Status"
   zh-TW: "狀態"
@@ -865,6 +971,8 @@ col.cloud_status:
   it: "Stato"
   pl: "Stan"
   uk: "Стан"
+  cs: "Stav"
+  sk: "Stav"
 col.cloud_online:
   en: "Online-only"
   zh-TW: "僅限線上"
@@ -881,6 +989,8 @@ col.cloud_online:
   it: "Solo online"
   pl: "Tylko online"
   uk: "Лише онлайн"
+  cs: "Pouze online"
+  sk: "Len online"
 col.cloud_local:
   en: "Available locally"
   zh-TW: "已在本機提供"
@@ -897,6 +1007,8 @@ col.cloud_local:
   it: "Disponibile localmente"
   pl: "Dostępny lokalnie"
   uk: "Доступний локально"
+  cs: "K dispozici místně"
+  sk: "Dostupné lokálne"
 col.cloud_pinned:
   en: "Always keep on device"
   zh-TW: "永遠保留在此裝置上"
@@ -913,6 +1025,8 @@ col.cloud_pinned:
   it: "Mantieni sempre sul dispositivo"
   pl: "Zawsze przechowuj na urządzeniu"
   uk: "Завжди зберігати на пристрої"
+  cs: "Vždy ponechat v zařízení"
+  sk: "Vždy ponechať v zariadení"
 col.cloud_syncing:
   en: "Syncing"
   zh-TW: "正在同步"
@@ -929,6 +1043,8 @@ col.cloud_syncing:
   it: "Sincronizzazione"
   pl: "Synchronizowanie"
   uk: "Синхронізація"
+  cs: "Synchronizace"
+  sk: "Synchronizuje sa"
 col.cloud_pending:
   en: "Sync pending"
   zh-TW: "等待同步"
@@ -945,6 +1061,8 @@ col.cloud_pending:
   it: "In attesa di sincronizzazione"
   pl: "Oczekuje na synchronizację"
   uk: "Очікує синхронізації"
+  cs: "Čeká na synchronizaci"
+  sk: "Čaká na synchronizáciu"
 paste_special.menu:
   en: "Paste special"
   zh-TW: "選擇性貼上"
@@ -961,6 +1079,8 @@ paste_special.menu:
   it: "Incolla speciale"
   pl: "Wklej specjalnie"
   uk: "Спеціальна вставка"
+  cs: "Vložit jinak"
+  sk: "Prilepiť špeciálne"
 paste_special.hardlink:
   en: "Paste as Hard Link"
   zh-TW: "貼上為硬式連結"
@@ -977,6 +1097,8 @@ paste_special.hardlink:
   it: "Incolla come collegamento fisico"
   pl: "Wklej jako dowiązanie twarde"
   uk: "Вставити як жорстке посилання"
+  cs: "Vložit jako pevný odkaz"
+  sk: "Prilepiť ako pevný odkaz"
 paste_special.junction:
   en: "Paste as Junction"
   zh-TW: "貼上為目錄聯結"
@@ -993,6 +1115,8 @@ paste_special.junction:
   it: "Incolla come punto di giunzione"
   pl: "Wklej jako punkt połączenia"
   uk: "Вставити як точку з'єднання"
+  cs: "Vložit jako spojovací bod"
+  sk: "Prilepiť ako spojovací bod"
 paste_special.symlink:
   en: "Paste as Symbolic Link"
   zh-TW: "貼上為符號連結"
@@ -1009,6 +1133,8 @@ paste_special.symlink:
   it: "Incolla come collegamento simbolico"
   pl: "Wklej jako dowiązanie symboliczne"
   uk: "Вставити як символьне посилання"
+  cs: "Vložit jako symbolický odkaz"
+  sk: "Prilepiť ako symbolický odkaz"
 paste_special.created:
   en: "Created %{count} link(s)"
   zh-TW: "已建立 %{count} 個連結"
@@ -1025,6 +1151,8 @@ paste_special.created:
   it: "Creati %{count} collegamenti"
   pl: "Utworzono %{count} dowiązań"
   uk: "Створено %{count} посилань"
+  cs: "Vytvořeno odkazů: %{count}"
+  sk: "Vytvorených odkazov: %{count}"
 paste_special.empty_clipboard:
   en: "Copy files or folders first before creating links."
   zh-TW: "請先複製檔案或資料夾，再建立連結。"
@@ -1041,6 +1169,8 @@ paste_special.empty_clipboard:
   it: "Copia prima file o cartelle prima di creare collegamenti."
   pl: "Najpierw skopiuj pliki lub foldery przed utworzeniem dowiązań."
   uk: "Спочатку скопіюйте файли або папки перед створенням посилань."
+  cs: "Před vytvářením odkazů nejprve zkopírujte soubory nebo složky."
+  sk: "Pred vytváraním odkazov najprv skopírujte súbory alebo priečinky."
 paste_special.hardlink_files_only:
   en: "Hard links can only be created for files on the same drive."
   zh-TW: "硬式連結僅適用於同一磁碟機上的檔案。"
@@ -1057,6 +1187,8 @@ paste_special.hardlink_files_only:
   it: "I collegamenti fisici possono essere creati solo per file sulla stessa unità."
   pl: "Dowiązania twarde można tworzyć tylko dla plików na tym samym dysku."
   uk: "Жорсткі посилання можна створювати лише для файлів на тому самому диску."
+  cs: "Pevné odkazy lze vytvářet pouze pro soubory na stejném disku."
+  sk: "Pevné odkazy možno vytvárať len pre súbory na rovnakom disku."
 paste_special.junction_dirs_only:
   en: "Junctions can only be created for folders."
   zh-TW: "目錄聯結僅適用於資料夾。"
@@ -1073,6 +1205,8 @@ paste_special.junction_dirs_only:
   it: "I punti di giunzione possono essere creati solo per le cartelle."
   pl: "Punkty połączenia można tworzyć tylko dla folderów."
   uk: "Точки з'єднання можна створювати лише для папок."
+  cs: "Spojovací body lze vytvářet pouze pro složky."
+  sk: "Spojovacie body možno vytvárať len pre priečinky."
 paste_special.symlink_dev_mode:
   en: "Creating symbolic links requires Windows Developer Mode or Administrator rights."
   zh-TW: "建立符號連結需要開啟 Windows 開發人員模式或系統管理員權限。"
@@ -1089,6 +1223,8 @@ paste_special.symlink_dev_mode:
   it: "La creazione di collegamenti simbolici richiede la Modalità sviluppatore di Windows o privilegi di amministratore."
   pl: "Tworzenie dowiązań symbolicznych wymaga trybu dewelopera Windows lub uprawnień administratora."
   uk: "Для створення символьних посилань потрібен режим розробника Windows або права адміністратора."
+  cs: "Vytváření symbolických odkazů vyžaduje režim vývojáře Windows nebo práva správce."
+  sk: "Vytváranie symbolických odkazov vyžaduje režim vývojára Windows alebo práva správcu."
 paste_special.failed:
   en: "Couldn't create link: %{error}"
   zh-TW: "無法建立連結：%{error}"
@@ -1105,6 +1241,8 @@ paste_special.failed:
   it: "Impossibile creare il collegamento: %{error}"
   pl: "Nie udało się utworzyć dowiązania: %{error}"
   uk: "Не вдалося створити посилання: %{error}"
+  cs: "Nepodařilo se vytvořit odkaz: %{error}"
+  sk: "Nepodarilo sa vytvoriť odkaz: %{error}"
 props_ext.verify_placeholder:
   en: "Paste expected hash to verify…"
   zh-TW: "貼上預期雜湊值以驗證…"
@@ -1121,6 +1259,8 @@ props_ext.verify_placeholder:
   it: "Incolla l'hash atteso per verificare…"
   pl: "Wklej oczekiwany skrót do weryfikacji…"
   uk: "Вставте очікуваний хеш для перевірки…"
+  cs: "Vložte očekávaný hash pro ověření…"
+  sk: "Vložte očakávaný hash na overenie…"
 props_ext.verify_match:
   en: "Matches %{algo} ✓"
   zh-TW: "符合 %{algo} ✓"
@@ -1137,6 +1277,8 @@ props_ext.verify_match:
   it: "Corrisponde a %{algo} ✓"
   pl: "Zgodny z %{algo} ✓"
   uk: "Збігається з %{algo} ✓"
+  cs: "Odpovídá %{algo} ✓"
+  sk: "Zhoduje sa s %{algo} ✓"
 props_ext.verify_mismatch:
   en: "Does not match ✗"
   zh-TW: "不相符 ✗"
@@ -1153,6 +1295,8 @@ props_ext.verify_mismatch:
   it: "Non corrisponde ✗"
   pl: "Niezgodny ✗"
   uk: "Не збігається ✗"
+  cs: "Neodpovídá ✗"
+  sk: "Nezhoduje sa ✗"
 props_ext.folder_icon:
   en: "Folder icon"
   zh-TW: "資料夾圖示"
@@ -1169,6 +1313,8 @@ props_ext.folder_icon:
   it: "Icona cartella"
   pl: "Ikona folderu"
   uk: "Значок папки"
+  cs: "Ikona složky"
+  sk: "Ikona priečinka"
 props_ext.choose_icon:
   en: "Choose icon…"
   zh-TW: "選擇圖示…"
@@ -1185,6 +1331,8 @@ props_ext.choose_icon:
   it: "Scegli icona…"
   pl: "Wybierz ikonę…"
   uk: "Вибрати значок…"
+  cs: "Vybrat ikonu…"
+  sk: "Vybrať ikonu…"
 props_ext.reset_icon:
   en: "Reset"
   zh-TW: "重設"
@@ -1201,6 +1349,8 @@ props_ext.reset_icon:
   it: "Ripristina"
   pl: "Przywróć"
   uk: "Скинути"
+  cs: "Obnovit"
+  sk: "Obnoviť"
 props_ext.pick_icon_title:
   en: "Choose folder icon"
   zh-TW: "選擇資料夾圖示"
@@ -1217,6 +1367,8 @@ props_ext.pick_icon_title:
   it: "Scegli icona cartella"
   pl: "Wybierz ikonę folderu"
   uk: "Вибір значка папки"
+  cs: "Vybrat ikonu složky"
+  sk: "Vybrať ikonu priečinka"
 props_ext.pick_icon_filter:
   en: "Icons and programs"
   zh-TW: "圖示與程式"
@@ -1233,6 +1385,8 @@ props_ext.pick_icon_filter:
   it: "Icone e programmi"
   pl: "Ikony i programy"
   uk: "Значки та програми"
+  cs: "Ikony a programy"
+  sk: "Ikony a programy"
 access.batch_rename:
   en: "B"
   zh-TW: "B"
@@ -1249,6 +1403,8 @@ access.batch_rename:
   it: "B"
   pl: "W"
   uk: "П"
+  cs: "H"
+  sk: "H"
 access.mount_image:
   en: "U"
   zh-TW: "U"
@@ -1265,6 +1421,8 @@ access.mount_image:
   it: "M"
   pl: "Z"
   uk: "З"
+  cs: "P"
+  sk: "P"
 access.paste_special:
   en: "S"
   zh-TW: "S"
@@ -1281,6 +1439,8 @@ access.paste_special:
   it: "S"
   pl: "S"
   uk: "С"
+  cs: "S"
+  sk: "S"
 preview_plugins.title:
   en: "Preview plugins"
   zh-TW: "預覽外掛程式"
@@ -1297,6 +1457,8 @@ preview_plugins.title:
   it: "Plugin di anteprima"
   pl: "Wtyczki podglądu"
   uk: "Плагіни перегляду"
+  cs: "Zásuvné moduly náhledu"
+  sk: "Doplnky náhľadu"
 preview_plugins.desc:
   en: "Optional out-of-process previewers for design, 3D, and CAD files (PSD, AI, CDR, STL, DXF…)."
   zh-TW: "用於設計、3D 與 CAD 檔案（PSD、AI、CDR、STL、DXF…）的選用獨立行程預覽工具。"
@@ -1313,6 +1475,8 @@ preview_plugins.desc:
   it: "Anteprime opzionali in processi separati per file di design, 3D e CAD (PSD, AI, CDR, STL, DXF…)."
   pl: "Opcjonalne zewnętrzne wtyczki podglądu dla plików graficznych, 3D i CAD (PSD, AI, CDR, STL, DXF…)."
   uk: "Додаткові зовнішні плагіни попереднього перегляду для файлів дизайну, 3D та CAD (PSD, AI, CDR, STL, DXF…)."
+  cs: "Volitelné externí moduly náhledu pro grafické, 3D a CAD soubory (PSD, AI, CDR, STL, DXF…)."
+  sk: "Voliteľné externé moduly náhľadu pre grafické, 3D a CAD súbory (PSD, AI, CDR, STL, DXF…)."
 preview_plugins.empty:
   en: "No preview plugins installed. Place a plugin (such as Arke Design Preview) in the plugins folder to enable PSD, AI, CDR, 3D, and CAD previews."
   zh-TW: "尚未安裝任何預覽外掛程式。將外掛程式（例如 Arke Design Preview）放入外掛資料夾即可啟用 PSD、AI、CDR、3D 與 CAD 預覽。"
@@ -1329,6 +1493,8 @@ preview_plugins.empty:
   it: "Nessun plugin di anteprima installato. Inserisci un plugin (come Arke Design Preview) nella cartella plugins per attivare le anteprime PSD, AI, CDR, 3D e CAD."
   pl: "Nie zainstalowano wtyczek podglądu. Umieść wtyczkę (np. Arke Design Preview) w folderze plugins, aby włączyć podgląd PSD, AI, CDR, 3D i CAD."
   uk: "Плагінів перегляду не встановлено. Помістіть плагін (наприклад, Arke Design Preview) у папку plugins, щоб увімкнути перегляд PSD, AI, CDR, 3D і CAD."
+  cs: "Nejsou nainstalovány žádné moduly náhledu. Umístěte modul (např. Arke Design Preview) do složky plugins pro náhledy PSD, AI, CDR, 3D a CAD."
+  sk: "Nie sú nainštalované žiadne doplnky náhľadu. Umiestnite doplnok (napr. Arke Design Preview) do priečinka plugins na náhľady PSD, AI, CDR, 3D a CAD."
 preview_plugins.open_folder:
   en: "Open folder"
   zh-TW: "開啟資料夾"
@@ -1345,6 +1511,8 @@ preview_plugins.open_folder:
   it: "Apri cartella"
   pl: "Otwórz folder"
   uk: "Відкрити папку"
+  cs: "Otevřít složku"
+  sk: "Otvoriť priečinok"
 preview_plugins.refresh:
   en: "Refresh"
   zh-TW: "重新整理"
@@ -1361,6 +1529,8 @@ preview_plugins.refresh:
   it: "Aggiorna"
   pl: "Odśwież"
   uk: "Оновити"
+  cs: "Obnovit"
+  sk: "Obnoviť"
 preview_plugins.configure:
   en: "Configure…"
   zh-TW: "設定…"
@@ -1377,6 +1547,8 @@ preview_plugins.configure:
   it: "Configura…"
   pl: "Konfiguruj…"
   uk: "Налаштувати…"
+  cs: "Nastavit…"
+  sk: "Nastaviť…"
 preview_plugins.disabled:
   en: "Disabled"
   zh-TW: "已停用"
@@ -1393,6 +1565,8 @@ preview_plugins.disabled:
   it: "Disattivato"
   pl: "Wyłączona"
   uk: "Вимкнено"
+  cs: "Vypnuto"
+  sk: "Vypnuté"
 preview_plugins.formats_count:
   en: "%{count} formats enabled"
   zh-TW: "已啟用 %{count} 種格式"
@@ -1409,6 +1583,8 @@ preview_plugins.formats_count:
   it: "%{count} formati attivi"
   pl: "Włączono %{count} formatów"
   uk: "Увімкнено %{count} форматів"
+  cs: "Povoleno %{count} formátů"
+  sk: "Povolených %{count} formátov"
 preview_plugins.previewed_by:
   en: "Plugin"
   zh-TW: "外掛程式"
@@ -1425,6 +1601,8 @@ preview_plugins.previewed_by:
   it: "Plugin"
   pl: "Wtyczka"
   uk: "Плагін"
+  cs: "Modul"
+  sk: "Doplnok"
 locks.menu:
   en: "Check locking apps…"
   zh-TW: "檢查鎖定中的應用程式…"
@@ -1441,6 +1619,8 @@ locks.menu:
   it: "Controlla app che bloccano…"
   pl: "Sprawdź blokujące aplikacje…"
   uk: "Перевірити програми, що блокують…"
+  cs: "Zkontrolovat blokující aplikace…"
+  sk: "Skontrolovať blokujúce aplikácie…"
 locks.title:
   en: "Locking applications"
   zh-TW: "鎖定中的應用程式"
@@ -1457,6 +1637,8 @@ locks.title:
   it: "Applicazioni che bloccano"
   pl: "Blokujące aplikacje"
   uk: "Програми, що блокують файл"
+  cs: "Blokující aplikace"
+  sk: "Blokujúce aplikácie"
 locks.scanning:
   en: "Checking which programs have this item open…"
   zh-TW: "正在檢查哪些程式開啟了此項目…"
@@ -1473,6 +1655,8 @@ locks.scanning:
   it: "Verifica dei programmi che hanno aperto questo elemento…"
   pl: "Sprawdzanie, które programy używają tego elementu…"
   uk: "Перевірка програм, які відкрили цей елемент…"
+  cs: "Zjišťování programů, které mají tuto položku otevřenou…"
+  sk: "Zisťovanie programov, ktoré majú túto položku otvorenú…"
 locks.none:
   en: "No programs are currently locking this item."
   zh-TW: "目前沒有程式鎖定此項目。"
@@ -1489,6 +1673,8 @@ locks.none:
   it: "Nessun programma sta bloccando questo elemento."
   pl: "Żaden program obecnie nie blokuje tego elementu."
   uk: "Наразі жодна програма не блокує цей елемент."
+  cs: "Tuto položku momentálně žádný program neblokuje."
+  sk: "Túto položku momentálne žiadny program neblokuje."
 locks.found_count:
   en: "Open in %{count} process(es):"
   zh-TW: "正由 %{count} 個處理程序開啟："
@@ -1505,6 +1691,8 @@ locks.found_count:
   it: "Aperto in %{count} processi:"
   pl: "Otwarte w procesach: %{count}:"
   uk: "Відкрито у процесах (%{count}):"
+  cs: "Otevřeno v procesech (%{count}):"
+  sk: "Otvorené v procesoch (%{count}):"
 locks.pid:
   en: "PID %{pid}"
   zh-TW: "PID %{pid}"
@@ -1521,6 +1709,8 @@ locks.pid:
   it: "PID %{pid}"
   pl: "PID %{pid}"
   uk: "PID %{pid}"
+  cs: "PID %{pid}"
+  sk: "PID %{pid}"
 locks.refresh:
   en: "Refresh"
   zh-TW: "重新整理"
@@ -1537,6 +1727,8 @@ locks.refresh:
   it: "Aggiorna"
   pl: "Odśwież"
   uk: "Оновити"
+  cs: "Obnovit"
+  sk: "Obnoviť"
 locks.copy:
   en: "Copy list"
   zh-TW: "複製清單"
@@ -1553,6 +1745,8 @@ locks.copy:
   it: "Copia elenco"
   pl: "Kopiuj listę"
   uk: "Копіювати список"
+  cs: "Kopírovat seznam"
+  sk: "Kopírovať zoznam"
 locks.copied:
   en: "Copied"
   zh-TW: "已複製"
@@ -1569,6 +1763,8 @@ locks.copied:
   it: "Copiato"
   pl: "Skopiowano"
   uk: "Скопійовано"
+  cs: "Zkopírováno"
+  sk: "Skopírované"
 locks.close:
   en: "Close"
   zh-TW: "關閉"
@@ -1585,6 +1781,8 @@ locks.close:
   it: "Chiudi"
   pl: "Zamknij"
   uk: "Закрити"
+  cs: "Zavřít"
+  sk: "Zavrieť"
 access.check_locks:
   en: "L"
   zh-TW: "L"
@@ -1601,6 +1799,8 @@ access.check_locks:
   it: "L"
   pl: "B"
   uk: "Б"
+  cs: "B"
+  sk: "B"
 disk_usage.title:
   en: "Disk usage"
   zh-TW: "磁碟使用量"
@@ -1617,6 +1817,8 @@ disk_usage.title:
   it: "Utilizzo disco"
   pl: "Użycie dysku"
   uk: "Використання диска"
+  cs: "Využití disku"
+  sk: "Využitie disku"
 disk_usage.analyze_here:
   en: "Analyze disk usage…"
   zh-TW: "分析磁碟使用量…"
@@ -1633,6 +1835,8 @@ disk_usage.analyze_here:
   it: "Analizza utilizzo disco…"
   pl: "Analizuj użycie dysku…"
   uk: "Аналізувати використання диска…"
+  cs: "Analyzovat využití disku…"
+  sk: "Analyzovať využitie disku…"
 cmd.open_disk_usage:
   en: "Analyze disk usage"
   zh-TW: "分析磁碟使用量"
@@ -1649,22 +1853,26 @@ cmd.open_disk_usage:
   it: "Analizza utilizzo disco"
   pl: "Analizuj użycie dysku"
   uk: "Аналізувати використання диска"
+  cs: "Analyzovat využití disku"
+  sk: "Analyzovať využitie disku"
 access.disk_usage:
-  en: "Y"
-  zh-TW: "Y"
-  zh-CN: "Y"
-  de: "Y"
-  es: "Y"
-  pt-BR: "Y"
-  ja: "Y"
+  en: "K"
+  zh-TW: "K"
+  zh-CN: "K"
+  de: "K"
+  es: "K"
+  pt-BR: "K"
+  ja: "K"
   ru: "А"
-  fr: "Y"
-  ko: "Y"
-  th: "Y"
+  fr: "K"
+  ko: "K"
+  th: "K"
   vi: "D"
-  it: "Y"
+  it: "K"
   pl: "A"
   uk: "А"
+  cs: "K"
+  sk: "K"
 disk_usage.scanning:
   en: "Measuring folder and file sizes…"
   zh-TW: "正在計算資料夾與檔案大小…"
@@ -1681,6 +1889,8 @@ disk_usage.scanning:
   it: "Calcolo dimensioni di cartelle e file…"
   pl: "Obliczanie rozmiarów folderów i plików…"
   uk: "Обчислення розмірів папок і файлів…"
+  cs: "Měření velikosti složek a souborů…"
+  sk: "Meranie veľkosti priečinkov a súborov…"
 disk_usage.empty:
   en: "This folder is empty."
   zh-TW: "此資料夾是空的。"
@@ -1697,6 +1907,8 @@ disk_usage.empty:
   it: "Questa cartella è vuota."
   pl: "Ten folder jest pusty."
   uk: "Ця папка порожня."
+  cs: "Tato složka je prázdná."
+  sk: "Tento priečinok je prázdny."
 disk_usage.summary:
   en: "%{size}  ·  %{files} files  ·  %{folders} folders"
   zh-TW: "%{size}  ·  %{files} 個檔案  ·  %{folders} 個資料夾"
@@ -1713,6 +1925,8 @@ disk_usage.summary:
   it: "%{size}  ·  %{files} file  ·  %{folders} cartelle"
   pl: "%{size}  ·  %{files} plików  ·  %{folders} folderów"
   uk: "%{size}  ·  %{files} файлів  ·  %{folders} папок"
+  cs: "%{size}  ·  %{files} souborů  ·  %{folders} složek"
+  sk: "%{size}  ·  %{files} súborov  ·  %{folders} priečinkov"
 disk_usage.scanning_summary:
   en: "Scanning… %{size}  ·  %{files} files  ·  %{folders} folders"
   zh-TW: "掃描中… %{size}  ·  %{files} 個檔案  ·  %{folders} 個資料夾"
@@ -1729,6 +1943,8 @@ disk_usage.scanning_summary:
   it: "Scansione… %{size}  ·  %{files} file  ·  %{folders} cartelle"
   pl: "Skanowanie… %{size}  ·  %{files} plików  ·  %{folders} folderów"
   uk: "Сканування… %{size}  ·  %{files} файлів  ·  %{folders} папок"
+  cs: "Skenování… %{size}  ·  %{files} souborů  ·  %{folders} složek"
+  sk: "Skenovanie… %{size}  ·  %{files} súborov  ·  %{folders} priečinkov"
 disk_usage.up:
   en: "Up"
   zh-TW: "上一層"
@@ -1745,6 +1961,8 @@ disk_usage.up:
   it: "Su"
   pl: "W górę"
   uk: "Вгору"
+  cs: "Nahoru"
+  sk: "Hore"
 disk_usage.open_folder:
   en: "Open in Explorer"
   zh-TW: "在檔案總管中開啟"
@@ -1761,6 +1979,8 @@ disk_usage.open_folder:
   it: "Apri nella scheda"
   pl: "Otwórz w karcie"
   uk: "Відкрити у вкладці"
+  cs: "Otevřít v průzkumníku"
+  sk: "Otvoriť v prieskumníku"
 disk_usage.rescan:
   en: "Rescan"
   zh-TW: "重新掃描"
@@ -1777,6 +1997,8 @@ disk_usage.rescan:
   it: "Rianalizza"
   pl: "Skanuj ponownie"
   uk: "Пересканувати"
+  cs: "Skenovat znovu"
+  sk: "Skenovať znova"
 disk_usage.largest_items:
   en: "Largest items"
   zh-TW: "最大項目"
@@ -1793,6 +2015,8 @@ disk_usage.largest_items:
   it: "Elementi più grandi"
   pl: "Największe elementy"
   uk: "Найбільші елементи"
+  cs: "Největší položky"
+  sk: "Najväčšie položky"
 disk_usage.other_small:
   en: "%{count} smaller items"
   zh-TW: "%{count} 個較小項目"
@@ -1809,6 +2033,8 @@ disk_usage.other_small:
   it: "%{count} elementi più piccoli"
   pl: "%{count} mniejszych elementów"
   uk: "Ще %{count} дрібних елементів"
+  cs: "%{count} menších položek"
+  sk: "%{count} menších položiek"
 disk_usage.drill_down:
   en: "Open folder"
   zh-TW: "進入資料夾"
@@ -1825,6 +2051,8 @@ disk_usage.drill_down:
   it: "Apri cartella"
   pl: "Otwórz folder"
   uk: "Відкрити папку"
+  cs: "Otevřít složku"
+  sk: "Otvoriť priečinok"
 disk_usage.hint:
   en: "Double-click a folder to drill down, or a file to reveal it."
   zh-TW: "按兩下資料夾以深入檢視，或按兩下檔案以顯示其位置。"
@@ -1841,6 +2069,8 @@ disk_usage.hint:
   it: "Fai doppio clic su una cartella per esplorarla o su un file per mostrarlo."
   pl: "Kliknij dwukrotnie folder, aby wejść głębiej, lub plik, aby go pokazać."
   uk: "Двічі клацніть папку, щоб відкрити її, або файл, щоб показати його."
+  cs: "Poklepáním na složku ji prozkoumáte, poklepáním na soubor jej zobrazíte."
+  sk: "Dvojitým kliknutím na priečinok ho preskúmate, dvojitým kliknutím na súbor ho zobrazíte."
 disk_usage.partial:
   en: "Some system folders could not be read"
   zh-TW: "部分系統資料夾無法讀取"
@@ -1857,6 +2087,8 @@ disk_usage.partial:
   it: "Impossibile leggere alcune cartelle di sistema"
   pl: "Nie udało się odczytać niektórych folderów systemowych"
   uk: "Деякі системні папки не вдалося прочитати"
+  cs: "Některé systémové složky nebylo možné přečíst"
+  sk: "Niektoré systémové priečinky nebolo možné prečítať"
 disk_usage.source_index:
   en: "Search index"
   zh-TW: "搜尋索引"
@@ -1873,6 +2105,8 @@ disk_usage.source_index:
   it: "Indice di ricerca"
   pl: "Indeks wyszukiwania"
   uk: "Пошуковий індекс"
+  cs: "Index vyhledávání"
+  sk: "Index vyhľadávania"
 disk_usage.source_mft:
   en: "File table ($MFT)"
   zh-TW: "檔案配置表 ($MFT)"
@@ -1889,6 +2123,8 @@ disk_usage.source_mft:
   it: "Tabella file ($MFT)"
   pl: "Tabela plików ($MFT)"
   uk: "Таблиця файлів ($MFT)"
+  cs: "Tabulka souborů ($MFT)"
+  sk: "Tabuľka súborov ($MFT)"
 disk_usage.source_walk:
   en: "Disk scan"
   zh-TW: "磁碟掃描"
@@ -1905,6 +2141,8 @@ disk_usage.source_walk:
   it: "Scansione disco"
   pl: "Skanowanie dysku"
   uk: "Сканування диска"
+  cs: "Skenování disku"
+  sk: "Skenovanie disku"
 home.total_space:
   en: "Total: %{used} used of %{total}"
   zh-TW: "總計：已使用 %{used} / %{total}"
@@ -1921,6 +2159,8 @@ home.total_space:
   it: "Totale: %{used} usati su %{total}"
   pl: "Łącznie: zajęto %{used} z %{total}"
   uk: "Усього: зайнято %{used} із %{total}"
+  cs: "Celkem: využito %{used} z %{total}"
+  sk: "Celkom: využitých %{used} z %{total}"
 home.total_free:
   en: "%{free} free"
   zh-TW: "可用 %{free}"
@@ -1937,6 +2177,8 @@ home.total_free:
   it: "%{free} disponibili"
   pl: "wolne %{free}"
   uk: "вільно %{free}"
+  cs: "%{free} volných"
+  sk: "%{free} voľných"
 view.flat_view:
   en: "Flat view"
   zh-TW: "平面檢視"
@@ -1953,6 +2195,8 @@ view.flat_view:
   it: "Vista piatta"
   pl: "Widok płaski"
   uk: "Плоский вигляд"
+  cs: "Ploché zobrazení"
+  sk: "Ploché zobrazenie"
 view.flat_view_desc:
   en: "List every file in this folder and all subfolders together"
   zh-TW: "將此資料夾與所有子資料夾中的檔案合併列在一起"
@@ -1969,6 +2213,8 @@ view.flat_view_desc:
   it: "Elenca insieme tutti i file di questa cartella e delle sottocartelle"
   pl: "Wyświetl wszystkie pliki z tego folderu i podfolderów na jednej liście"
   uk: "Показати всі файли цієї теки та всіх підтек єдиним списком"
+  cs: "Zobrazit všechny soubory této složky a všech podsložek v jednom seznamu"
+  sk: "Zobraziť všetky súbory tohto priečinka a všetkých podpriečinkov v jednom zozname"
 view.hide_grid_names:
   en: "Hide names in grid"
   zh-TW: "格線中隱藏名稱"
@@ -1985,6 +2231,8 @@ view.hide_grid_names:
   it: "Nascondi nomi nella griglia"
   pl: "Ukryj nazwy w siatce"
   uk: "Приховати назви в сітці"
+  cs: "Skrýt názvy v mřížce"
+  sk: "Skryť názvy v mriežke"
 view.hide_grid_names_desc:
   en: "Show only thumbnails in Icons view; hover to see the file name"
   zh-TW: "圖示檢視僅顯示縮圖；滑鼠停留即可檢視檔案名稱"
@@ -2001,6 +2249,8 @@ view.hide_grid_names_desc:
   it: "Mostra solo le miniature nella vista Icone; passa il cursore per vedere il nome"
   pl: "Pokazuj tylko miniatury w widoku ikon; najedź kursorem, aby zobaczyć nazwę"
   uk: "Показувати лише мініатюри в режимі піктограм; наведення показує назву"
+  cs: "V zobrazení ikon ukazovat jen miniatury; název se zobrazí po najetí myší"
+  sk: "V zobrazení ikon ukazovať len miniatúry; názov sa zobrazí po prejdení myšou"
 view.row_stripes:
   en: "Alternating row stripes"
   zh-TW: "交替列底色"
@@ -2017,6 +2267,8 @@ view.row_stripes:
   it: "Righe alternate"
   pl: "Naprzemienne paski wierszy"
   uk: "Чергування смуг рядків"
+  cs: "Střídavé pruhy řádků"
+  sk: "Striedavé pruhy riadkov"
 view.row_stripes_desc:
   en: "Tint every other row in Details view for easier scanning"
   zh-TW: "在詳細資料檢視中為每隔一列加上淡底色以方便瀏覽"
@@ -2033,6 +2285,8 @@ view.row_stripes_desc:
   it: "Sfuma leggermente le righe alterne nella vista Dettagli"
   pl: "Delikatnie wyróżnij co drugi wiersz w widoku Szczegóły"
   uk: "Злегка підсвічувати кожен другий рядок у таблиці для зручності читання"
+  cs: "Jemně podbarvit každý druhý řádek v podrobném zobrazení pro snazší čtení"
+  sk: "Jemne podfarbiť každý druhý riadok v podrobnom zobrazení pre ľahšie čítanie"
 view.preview_pane:
   en: "Preview pane"
   zh-TW: "預覽窗格"
@@ -2049,6 +2303,8 @@ view.preview_pane:
   it: "Riquadro di anteprima"
   pl: "Okienko podglądu"
   uk: "Панель попереднього перегляду"
+  cs: "Podokno náhledu"
+  sk: "Tabla ukážky"
 cmd.toggle_flat_view:
   en: "Toggle flat view"
   zh-TW: "切換平面檢視"
@@ -2065,6 +2321,8 @@ cmd.toggle_flat_view:
   it: "Attiva/disattiva vista piatta"
   pl: "Przełącz widok płaski"
   uk: "Перемкнути плоский вигляд"
+  cs: "Přepnout ploché zobrazení"
+  sk: "Prepnúť ploché zobrazenie"
 cmd.toggle_grid_names:
   en: "Show or hide names in grid"
   zh-TW: "顯示或隱藏格線中的名稱"
@@ -2081,6 +2339,8 @@ cmd.toggle_grid_names:
   it: "Mostra o nascondi nomi nella griglia"
   pl: "Pokaż lub ukryj nazwy w siatce"
   uk: "Показати або приховати назви в сітці"
+  cs: "Zobrazit nebo skrýt názvy v mřížce"
+  sk: "Zobraziť alebo skryť názvy v mriežke"
 cmd.toggle_row_stripes:
   en: "Toggle alternating row stripes"
   zh-TW: "切換交替列底色"
@@ -2097,3 +2357,5 @@ cmd.toggle_row_stripes:
   it: "Attiva/disattiva righe alternate"
   pl: "Przełącz naprzemienne paski wierszy"
   uk: "Перемкнути смуги рядків"
+  cs: "Přepnout střídavé pruhy řádků"
+  sk: "Prepnúť striedavé pruhy riadkov"

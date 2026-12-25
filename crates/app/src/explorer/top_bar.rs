@@ -1,3 +1,7 @@
+// Copyright (C) 2026 Koimsurai
+// SPDX-License-Identifier: AGPL-3.0-only
+// Additional terms under section 7 of the license: see NOTICE.
+
 //! The title row above the panes, and the first row of each pane.
 //!
 //! Title row: with tabs on top, back, forward and refresh on the left (with tabs on the side they
@@ -271,7 +275,7 @@ fn measure(cell: &Rc<Cell<Bounds<Pixels>>>) -> AnyElement {
     canvas(
         move |b, window, _| {
             if cell.replace(b) != b {
-                window.refresh();
+                crate::redraw::after_this_frame(window);
             }
         },
         |_, (), _, _| {},
@@ -297,7 +301,7 @@ impl Explorer {
             return SearchBox::Typing;
         }
         SearchBox::Idle {
-            text: !self.query.is_empty() || self.search.mode || self.search.waiting.is_some(),
+            text: !self.query.is_empty() || self.searching() || self.search.waiting.is_some(),
         }
     }
 
@@ -610,7 +614,7 @@ impl Explorer {
         self.row_fold.row = Some(fold);
         // A path bar squeezed narrow (as laid out on the last frame) keeps only the current
         // folder.
-        let slot = self.path_bar.slot.get();
+        let slot = self.path_bar.room();
         let compact = fold.squeezed && slot > px(0.) && slot < path_compact_below();
         // Tabs in the title bar: the path box doubles as the search box, in the same slot.
         let search = self.path_shows_search(window, cx);
@@ -766,7 +770,7 @@ impl Explorer {
     pub(super) const fn search_held(&self) -> bool {
         !self.query.is_empty()
             || !self.filter_terms.is_empty()
-            || self.search.mode
+            || self.searching()
             || self.search.waiting.is_some()
     }
 

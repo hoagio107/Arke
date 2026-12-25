@@ -1,3 +1,7 @@
+// Copyright (C) 2026 hoagio107 (Arke Fork)
+// SPDX-License-Identifier: AGPL-3.0-only
+// Additional terms under section 7 of the license: see NOTICE.
+
 //! Fork satellite module for the preview pane: dominant color palette swatches, cross-folder
 //! tags/notes rows, and Photoshop (`PSD`/`PSB`) header metadata loading.
 
@@ -278,7 +282,8 @@ impl PreviewPane {
         )
     }
 
-    /// Tags and per-file note rows shown at the bottom of the side preview's details column.
+    /// Per-file note row shown at the bottom of the side preview's details column (official Tags
+    /// are rendered by `PreviewPane::preview_details`).
     pub(super) fn catalog_inspector_rows(
         preview: &Preview,
         label_w: Pixels,
@@ -290,114 +295,7 @@ impl PreviewPane {
             .flex_col()
             .gap(theme::s_6())
             .pt(theme::s_4())
-            .child(Self::catalog_tags_row(preview, label_w, subtle, cx))
             .child(Self::catalog_note_row(preview, label_w, subtle, cx))
-            .into_any_element()
-    }
-
-    fn catalog_tags_row(
-        preview: &Preview,
-        label_w: Pixels,
-        subtle: gpui::Rgba,
-        cx: &mut Context<Self>,
-    ) -> AnyElement {
-        let store = crate::catalog_store::CatalogStore::try_global(cx);
-        let tags: Vec<arke_catalog::store::TagDef> = store
-            .as_ref()
-            .map_or_default(|s| s.read(cx).tags_for(&preview.path));
-        let path_for_tag = preview.path.clone();
-        let tag_pills = tags.into_iter().map(|tag| {
-            let remove_path = preview.path.clone();
-            let tag_id = tag.id;
-            let dot = theme::tag_dot(tag.color.key());
-            let wash = theme::tag_wash(tag.color.key());
-            let tag_name = tag.name;
-            let remove_label = format!("{}: {tag_name}", t!("catalog.remove_tag"));
-            div()
-                .id(SharedString::from(format!("pane-tag-{}", tag.id.0)))
-                .flex()
-                .items_center()
-                .gap(theme::s_4())
-                .px(theme::s_6())
-                .py(theme::s_2())
-                .rounded(theme::r_4())
-                .bg(wash)
-                .text_color(theme::text())
-                .text_size(theme::fs_11())
-                .child(
-                    div()
-                        .size(theme::s_6())
-                        .flex_none()
-                        .rounded(theme::R_FULL)
-                        .bg(dot),
-                )
-                .child(SharedString::from(tag_name))
-                .child(
-                    div()
-                        .id(SharedString::from(format!("pane-tag-rm-{}", tag.id.0)))
-                        .a11y_button(remove_label)
-                        .cursor_pointer()
-                        .text_color(theme::text_subtle())
-                        .hover(|s| s.text_color(theme::text()))
-                        .on_click(move |_: &ClickEvent, _, cx| {
-                            if let Some(s) = crate::catalog_store::CatalogStore::try_global(cx) {
-                                s.update(cx, |s, cx| {
-                                    s.toggle_tag_for_all(
-                                        std::slice::from_ref(&remove_path),
-                                        tag_id,
-                                        cx,
-                                    );
-                                });
-                            }
-                        })
-                        .child("×"),
-                )
-        });
-        let add_tag_btn = crate::components::Button::new("pane-add-tag", t!("catalog.add_tag"))
-            .variant(crate::components::ButtonVariant::Subtle)
-            .size(crate::components::ButtonSize::Small)
-            .icon(crate::assets::Icon::Plus)
-            .on_click(cx.listener(move |_, _: &ClickEvent, _, cx| {
-                cx.emit(PreviewEvent::OpenTagDialog(path_for_tag.clone()));
-            }));
-        div()
-            .id("pane-tags-row")
-            .flex()
-            .items_start()
-            .gap(theme::s_12())
-            .child(
-                div()
-                    .w(label_w)
-                    .flex_none()
-                    .flex()
-                    .items_center()
-                    .gap(theme::s_6())
-                    .text_color(subtle)
-                    .child(
-                        gpui::svg()
-                            .path(crate::assets::Icon::Pin.path())
-                            .size(crate::theme::scaled_px(14.))
-                            .flex_none()
-                            .text_color(subtle),
-                    )
-                    .child(
-                        div()
-                            .flex_1()
-                            .min_w_0()
-                            .child(t!("catalog.tags").into_owned()),
-                    ),
-            )
-            .child(
-                div()
-                    .flex_1()
-                    .min_w_0()
-                    .flex()
-                    .flex_wrap()
-                    .items_center()
-                    .gap(theme::s_4())
-                    .children(tag_pills)
-                    .child(add_tag_btn),
-            )
             .into_any_element()
     }
 

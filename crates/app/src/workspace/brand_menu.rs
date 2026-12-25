@@ -1,3 +1,7 @@
+// Copyright (C) 2026 hoagio107 (Arke Fork)
+// SPDX-License-Identifier: AGPL-3.0-only
+// Additional terms under section 7 of the license: see NOTICE.
+
 //! Fork satellite module for the unified Arke logo menu (`Edit layout…` + `Settings`).
 
 use gpui::{AnyElement, App, ClickEvent, MouseButton, MouseDownEvent, WeakEntity, div, prelude::*};
@@ -82,12 +86,5 @@ impl Workspace {
                 });
             })
             .into_any_element()
-    }
-}
-
-impl super::sidebar::Sidebar {
-    /// Compact brand menu trigger at the bottom of the collapsed sidebar rail.
-    pub(super) fn rail_brand_menu(&self, cx: &App) -> AnyElement {
-        Workspace::brand_menu_trigger("rail-brand-menu", self.workspace.clone(), cx)
     }
 }

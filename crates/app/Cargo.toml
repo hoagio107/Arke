@@ -38,7 +38,6 @@ unicode-segmentation.workspace = true
 rust-i18n.workspace = true
 serde.workspace = true
 serde_json.workspace = true
-base64.workspace = true
 sha2.workspace = true
 blake3.workspace = true
 md5.workspace = true
@@ -46,6 +45,8 @@ minisign-verify.workspace = true
 # HWND of the GPUI window, so shell dialogs are owned by it
 raw-window-handle = "0.6"
 image.workspace = true
+# The small pictures kept as workspaces' icons, in their JSON file (`workspace_icon.rs`)
+base64.workspace = true
 parking_lot.workspace = true
 percent-encoding.workspace = true
 thiserror.workspace = true

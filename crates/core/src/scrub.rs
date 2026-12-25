@@ -1,3 +1,7 @@
+// Copyright (C) 2026 Koimsurai
+// SPDX-License-Identifier: AGPL-3.0-only
+// Additional terms under section 7 of the license: see NOTICE.
+
 //! Takes personal details out of text the user is about to share (Settings > About > Report a
 //! problem): the profile folder, the account and computer names, server names, and optionally the
 //! names of files and folders.
@@ -23,6 +27,19 @@ pub struct Identity {
     pub user: Option<String>,
     /// Computer name, e.g. `DESKTOP-1234`.
     pub computer: Option<String>,
+}
+
+impl Identity {
+    /// The signed-in user's details, from the environment.
+    #[must_use]
+    pub fn from_env() -> Self {
+        let var = |name: &str| std::env::var(name).ok().filter(|v| !v.trim().is_empty());
+        Self {
+            profile: var("USERPROFILE"),
+            user: var("USERNAME"),
+            computer: var("COMPUTERNAME"),
+        }
+    }
 }
 
 /// What the profile folder becomes.
@@ -84,8 +101,10 @@ const KNOWN: &[&str] = &[
     "index.bin",
     "known_hosts",
     "search_history.json",
+    "session.json",
     "settings.json",
     "shelf.json",
+    "tags.jsonl",
     "workspaces.json",
 ];
 

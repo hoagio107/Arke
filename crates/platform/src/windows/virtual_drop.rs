@@ -1,3 +1,7 @@
+// Copyright (C) 2026 Koimsurai
+// SPDX-License-Identifier: AGPL-3.0-only
+// Additional terms under section 7 of the license: see NOTICE.
+
 //! Virtual files dropped from other programs (#206).
 //!
 //! Some programs don't list files on disk when something is dragged out of them. They describe
@@ -31,8 +35,9 @@
 use std::cell::Cell;
 use std::io::Write as _;
 use std::path::{Path, PathBuf};
+use std::sync::Arc;
 use std::sync::atomic::Ordering;
-use std::time::SystemTime;
+use std::time::{Duration, Instant, SystemTime};
 
 use windows::Win32::Foundation::{E_ABORT, E_FAIL, FILETIME, HGLOBAL, S_FALSE, S_OK};
 use windows::Win32::Globalization::{CP_ACP, MULTI_BYTE_TO_WIDE_CHAR_FLAGS, MultiByteToWideChar};
@@ -41,12 +46,14 @@ use windows::Win32::System::Com::StructuredStorage::{
     IStorage, STGFMT_STORAGE, StgCreateStorageEx,
 };
 use windows::Win32::System::Com::{
-    COINIT_MULTITHREADED, CoInitializeEx, CoTaskMemFree, CoUninitialize, DATADIR_GET,
-    DVASPECT_CONTENT, FORMATETC, IDataObject, IStream, STGC_DEFAULT, STGM_CREATE, STGM_READWRITE,
-    STGM_SHARE_EXCLUSIVE, TYMED, TYMED_HGLOBAL, TYMED_ISTORAGE, TYMED_ISTREAM,
+    COINIT_MULTITHREADED, CoDisableCallCancellation, CoInitializeEx, CoTaskMemFree, CoUninitialize,
+    DATADIR_GET, DVASPECT_CONTENT, FORMATETC, IDataObject, IStream, STGC_DEFAULT, STGM_CREATE,
+    STGM_READWRITE, STGM_SHARE_EXCLUSIVE, STGMEDIUM, STGMEDIUM_0, TYMED, TYMED_HGLOBAL,
+    TYMED_ISTORAGE, TYMED_ISTREAM,
 };
-use windows::Win32::System::DataExchange::IsClipboardFormatAvailable;
-use windows::Win32::System::DataExchange::RegisterClipboardFormatW;
+use windows::Win32::System::DataExchange::{
+    GetClipboardFormatNameW, IsClipboardFormatAvailable, RegisterClipboardFormatW,
+};
 use windows::Win32::System::Memory::{GlobalLock, GlobalSize, GlobalUnlock};
 use windows::Win32::System::Ole::{
     CF_HDROP, DROPEFFECT_COPY, DROPEFFECT_NONE, OleGetClipboard, OleInitialize, OleUninitialize,
@@ -62,6 +69,7 @@ use windows::core::{AgileReference, BOOL, HRESULT, Interface as _, PCWSTR, w};
 
 use crate::types::OpProgress;
 use crate::windows::fast_copy::{Chunks, Refused, copy_one};
+use crate::windows::fileops::clipboard::Global;
 
 use crate::error::PlatformError;
 
@@ -92,10 +100,64 @@ pub fn clipboard_virtual_files() -> Result<Option<VirtualDrop>, PlatformError> {
     if !clipboard_has_virtual_files() {
         return Ok(None);
     }
+    let started = Instant::now();
     // SAFETY: plain call; OLE is initialized on this thread by the caller.
     let data = unsafe { OleGetClipboard() }.map_err(PlatformError::from)?;
     let data = from_shell_items(&data).unwrap_or(data);
-    VirtualDrop::take(&data).map(Some)
+    let taken = VirtualDrop::take(&data);
+    // What the program that copied them offers, and how it answered, for reports of a paste that
+    // did nothing the user could see (#1705). Counts and format names only, never a file's name.
+    log::info!(
+        "paste: virtual files read in {:?}: {}; formats {}",
+        started.elapsed(),
+        taken
+            .as_ref()
+            .map_or_else(ToString::to_string, VirtualDrop::summary),
+        formats_offered(&data)
+    );
+    taken.map(Some)
+}
+
+/// A clipboard format's name, for log lines: its registered name, or its number.
+pub fn format_name(format: u16) -> String {
+    let mut name = [0u16; 128];
+    // SAFETY: the buffer is valid for its whole length.
+    let len = unsafe { GetClipboardFormatNameW(u32::from(format), &mut name) };
+    usize::try_from(len)
+        .ok()
+        .filter(|&n| n > 0 && n <= name.len())
+        .map_or_else(
+            || format!("format {format}"),
+            |n| String::from_utf16_lossy(&name[..n]),
+        )
+}
+
+/// The formats `data` lists, in its order, for log lines; at most a few dozen.
+fn formats_offered(data: &IDataObject) -> String {
+    // SAFETY: plain call on a live data object.
+    let Ok(list) = (unsafe { data.EnumFormatEtc(DATADIR_GET.0.cast_unsigned()) }) else {
+        return "not listed".to_owned();
+    };
+    let mut names = Vec::new();
+    while names.len() < 32 {
+        let mut one = [FORMATETC::default()];
+        let mut got = 0u32;
+        // SAFETY: room for one format and its count.
+        if unsafe { list.Next(&mut one, Some(&raw mut got)) } != S_OK || got == 0 {
+            break;
+        }
+        let [format] = one;
+        if !format.ptd.is_null() {
+            // SAFETY: the enumerator's copy of a target device is the caller's to free.
+            unsafe { CoTaskMemFree(Some(format.ptd.cast_const().cast())) };
+        }
+        names.push(format!(
+            "{} ({})",
+            format_name(format.cfFormat),
+            format.tymed
+        ));
+    }
+    format!("[{}]", names.join(", "))
 }
 
 /// The clipboard's data object while its files are copied, from [`ask_for_files`]. Told that the
@@ -213,6 +275,8 @@ pub struct VirtualDrop {
     /// The source makes files on disk once the drop has returned, taken instead of `items`
     /// ([`makes_files_later`]).
     made_later: bool,
+    /// The data object, to tell its source once the items landed ([`VirtualDrop::feedback`]).
+    reply: Option<AgileReference<IDataObject>>,
 }
 
 /// What [`VirtualDrop::extract`] wrote.
@@ -233,6 +297,10 @@ impl VirtualDrop {
         let format = registered(w!("FileContents"));
         let owner = current_thread();
         let has_items = described.as_ref().is_some_and(|items| !items.is_empty());
+        // Without it the source just isn't told how the drop went, as before.
+        let reply = AgileReference::new(data)
+            .inspect_err(|e| log::debug!("dropped data can't be told how the drop went: {e}"))
+            .ok();
         if makes_files_later(data, has_items)
             && let Some(operation) = AsyncOperation::start(data)
         {
@@ -244,6 +312,7 @@ impl VirtualDrop {
                     source: Source::Later { data, operation },
                     owner,
                     made_later: true,
+                    reply,
                 }),
                 Err(e) => {
                     log::warn!("can't hand a dropped data object to a worker: {e}");
@@ -265,6 +334,7 @@ impl VirtualDrop {
                         source: Source::Later { data, operation },
                         owner,
                         made_later: false,
+                        reply,
                     });
                 }
                 Err(e) => {
@@ -294,7 +364,46 @@ impl VirtualDrop {
             source: Source::Fetched(fetched),
             owner,
             made_later: false,
+            reply,
         })
+    }
+
+    /// What was read, for the log: how many items (folders among them), the bytes their
+    /// descriptor gives, and how their contents come. Never a name.
+    pub fn summary(&self) -> String {
+        let folders = self.items.iter().filter(|item| item.is_dir).count();
+        let known: u64 = self.items.iter().filter_map(|item| item.size).sum();
+        let no_size = self
+            .items
+            .iter()
+            .filter(|item| !item.is_dir && item.size.is_none())
+            .count();
+        let contents = match (&self.source, self.made_later) {
+            (_, true) => "files the source makes once asked",
+            (Source::Later { .. }, false) => "contents asked for later",
+            (Source::Fetched(fetched), false) => {
+                if fetched
+                    .iter()
+                    .flatten()
+                    .any(|f| matches!(f, Fetched::Failed(_)))
+                {
+                    "contents asked for now, some refused"
+                } else {
+                    "contents asked for now"
+                }
+            }
+        };
+        format!(
+            "{} items ({folders} folders, {known} bytes described, {no_size} files without a \
+             size), {contents}",
+            self.items.len()
+        )
+    }
+
+    /// Takes what tells the source how the drop or paste went ([`Feedback`]); `None` once taken,
+    /// or when the data object can't be reached from another thread.
+    pub fn feedback(&mut self) -> Option<Feedback> {
+        self.reply.take().map(Feedback)
     }
 
     /// The first top-level name and how many top-level items there are.
@@ -326,14 +435,12 @@ impl VirtualDrop {
             source,
             owner,
             made_later,
+            reply: _,
         } = self;
         let known: u64 = items.iter().filter_map(|i| i.size).sum();
         let files = items.iter().filter(|i| !i.is_dir).count() as u64;
         progress.bytes_total.store(known, Ordering::Relaxed);
-        progress.work_in_bytes.store(known > 0, Ordering::Relaxed);
-        progress
-            .work_total
-            .store(if known > 0 { known } else { files }, Ordering::Relaxed);
+        progress.set_work_total(if known > 0 { known } else { files }, known > 0);
         let later = matches!(source, Source::Later { .. });
         let mut writer = Writer::new(stage, progress, known > 0);
         // A paste: the thread that read the clipboard writes its files too, and can call the
@@ -773,7 +880,7 @@ impl<'a> Writer<'a> {
             Ok(()) => {
                 self.progress.done.fetch_add(1, Ordering::Relaxed);
                 if !self.by_bytes && !item.is_dir {
-                    self.progress.work_done.fetch_add(1, Ordering::Relaxed);
+                    self.progress.add_work_done(1);
                 }
                 true
             }
@@ -826,8 +933,7 @@ impl<'a> Writer<'a> {
         let known: u64 = paths.iter().map(PathBuf::as_path).map(bytes_in).sum();
         self.by_bytes = true;
         self.progress.bytes_total.store(known, Ordering::Relaxed);
-        self.progress.work_in_bytes.store(true, Ordering::Relaxed);
-        self.progress.work_total.store(known, Ordering::Relaxed);
+        self.progress.set_work_total(known, true);
         for path in &paths {
             let Some(name) = path.file_name() else {
                 continue;
@@ -910,7 +1016,9 @@ impl<'a> Writer<'a> {
         // Two items of the same name (two attachments both called image001.png): numbered.
         let path = free_name(&parent.join(name));
         let written = match opened {
-            Opened::Bytes(bytes) => self.write_bytes(&path, &bytes),
+            Opened::Bytes(bytes) => self
+                .write_bytes(&path, &bytes)
+                .and_then(|()| all_there(bytes.len() as u64, item.size)),
             Opened::Stream => self.copy_stream(link, &path, item.size),
             Opened::Storage => self.save(link, &path),
         };
@@ -950,11 +1058,18 @@ impl<'a> Writer<'a> {
 
     /// Copies the open stream into a new file, one read ahead of the writing ([`reader::AHEAD`]),
     /// in pieces sized by how fast the source answers ([`reader::ChunkSize`]).
+    ///
+    /// A read that gives nothing is the end. `S_FALSE` alone isn't: a remote control program's
+    /// stream says it with every read, however much is left, and its files came out as long as
+    /// the first one.
     fn copy_stream(&self, link: &Link, path: &Path, size: Option<u64>) -> Result<(), Stop> {
         let mut file = std::fs::File::create_new(path)?;
         let mut chunk = self.chunk.get().next_item();
         let mut spare: Vec<Vec<u8>> = Vec::with_capacity(reader::AHEAD);
         let (mut asked, mut on_the_way) = (0u64, 0usize);
+        let mut written = 0u64;
+        // The last read gave less than asked and said that was the end.
+        let mut said_end = false;
         loop {
             self.check_cancel()?;
             // Past the size the descriptor gave, a read is only asked to see the end, as the
@@ -978,19 +1093,32 @@ impl<'a> Writer<'a> {
                 chunk.pin();
             }
             self.chunk.set(chunk);
-            done.hr.ok()?;
-            let bytes = done.buffer.get(..done.got).unwrap_or_default();
-            if !bytes.is_empty() {
-                file.write_all(bytes)?;
-                self.count(bytes.len());
+            if let Err(e) = done.hr.ok() {
+                self.check_cancel()?;
+                // Some streams fail a read past their end instead of giving nothing.
+                let whole = size.map_or(said_end, |size| written > 0 && written >= size);
+                if whole {
+                    log::debug!("a dropped file's stream failed a read past its end: {e}");
+                    break;
+                }
+                return Err(e.into());
             }
-            if bytes.is_empty() || done.hr == S_FALSE {
+            let bytes = done.buffer.get(..done.got).unwrap_or_default();
+            if bytes.is_empty() {
+                break;
+            }
+            file.write_all(bytes)?;
+            self.count(bytes.len());
+            written += bytes.len() as u64;
+            said_end = done.hr == S_FALSE && done.short();
+            // The stream and the descriptor agree: no read more just to see the end.
+            if said_end && size == Some(written) {
                 break;
             }
             spare.push(done.buffer);
         }
         file.flush()?;
-        Ok(())
+        all_there(written, size)
     }
 
     /// Has the source's thread save the open storage (an Outlook message) at `path`.
@@ -1018,8 +1146,20 @@ impl<'a> Writer<'a> {
         let bytes = bytes as u64;
         self.progress.bytes.fetch_add(bytes, Ordering::Relaxed);
         if self.by_bytes {
-            self.progress.work_done.fetch_add(bytes, Ordering::Relaxed);
+            self.progress.add_work_done(bytes);
         }
+    }
+}
+
+/// Whether all of a file arrived: `written` bytes, of the `size` its descriptor gave. A longer
+/// one is whole too, as not every source knows the size beforehand.
+fn all_there(written: u64, size: Option<u64>) -> Result<(), Stop> {
+    match size {
+        Some(size) if written < size => Err(Stop::Failed(PlatformError::VirtualShort {
+            got: written,
+            size,
+        })),
+        _ => Ok(()),
     }
 }
 
@@ -1155,7 +1295,7 @@ fn copy_file(from: &Path, to: &Path, progress: &OpProgress, refused: &Refused) -
     // Small files report nothing as they go.
     let left = size.saturating_sub(chunks.sent.get());
     progress.bytes.fetch_add(left, Ordering::Relaxed);
-    progress.work_done.fetch_add(left, Ordering::Relaxed);
+    progress.add_work_done(left);
     Ok(())
 }
 
@@ -1294,6 +1434,161 @@ impl Drop for AsyncOperation {
     /// Never left open: a drop dropped unfinished ends as aborted.
     fn drop(&mut self) {
         self.finish(E_ABORT, false);
+    }
+}
+
+/// What tells the source of dropped or pasted virtual files how it went, from
+/// [`VirtualDrop::feedback`].
+///
+/// File Explorer tells the data object what its paste or drop did once the items are in the
+/// folder (`Performed DropEffect`, `Logical Performed DropEffect`). A program that can only learn
+/// that way that its files were taken may wait for it before it sends the rest over: a tool that
+/// shares the clipboard between two computers put a stand-in folder on it, and a paste in Arke
+/// left only that stand-in, while File Explorer's got the files (#1705).
+pub struct Feedback(AgileReference<IDataObject>);
+
+impl std::fmt::Debug for Feedback {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str("Feedback")
+    }
+}
+
+impl Feedback {
+    /// Tells the source that its items were copied where they were going, as File Explorer does
+    /// after a paste or drop of them. Never a move: Arke writes copies of virtual files, and a
+    /// source told of a move could delete its originals. On the thread that took the drop or
+    /// paste, or any thread for a source any thread can call; a source that takes no word is
+    /// only noted.
+    pub fn copied(self) {
+        let data = match self.0.resolve() {
+            Ok(data) => data,
+            Err(e) => {
+                log::info!("the source of the files can't be told they were copied: {e}");
+                return;
+            }
+        };
+        let told: Vec<&str> = [
+            (w!("Performed DropEffect"), "performed"),
+            (w!("Logical Performed DropEffect"), "logical"),
+        ]
+        .into_iter()
+        .filter_map(
+            |(name, short)| match tell_effect(&data, name, DROPEFFECT_COPY.0) {
+                Ok(()) => Some(short),
+                Err(e) => {
+                    log::debug!("the source of the files didn't take {short}: {e}");
+                    None
+                }
+            },
+        )
+        .collect();
+        log::info!(
+            "told the source of the files they were copied: {}",
+            if told.is_empty() {
+                "it takes no word".to_owned()
+            } else {
+                told.join(", ")
+            }
+        );
+    }
+}
+
+/// Sets the drop effect `effect` on `data` as the format `name`, in global memory the data object
+/// owns once it takes it.
+fn tell_effect(data: &IDataObject, name: PCWSTR, effect: u32) -> Result<(), PlatformError> {
+    let mut memory = Global::new(&effect.to_le_bytes())?;
+    let Some(handle) = memory.handle() else {
+        return Err(PlatformError::GlobalMemory);
+    };
+    let format = query(registered(name), -1, TYMED_HGLOBAL);
+    let medium = STGMEDIUM {
+        tymed: TYMED_HGLOBAL.0 as u32,
+        u: STGMEDIUM_0 {
+            hGlobal: HGLOBAL(handle.0),
+        },
+        pUnkForRelease: std::mem::ManuallyDrop::new(None),
+    };
+    // SAFETY: both live for the call; with `fRelease` the data object frees the memory once it
+    // took it, and `memory` frees it otherwise.
+    unsafe { data.SetData(&raw const format, &raw const medium, true) }?;
+    memory.release();
+    Ok(())
+}
+
+/// How long the program files come from may keep a paste waiting before the log says so.
+pub(crate) const SLOW_SOURCE: Duration = Duration::from_secs(5);
+
+/// While held, Cancel interrupts the call this thread is making into the program that copied the
+/// files (`CoCancelCall`), and the log says when that program keeps it waiting ([`SLOW_SOURCE`]).
+///
+/// For a paste's calls on its own thread before any file is written: reading the description of
+/// the files and, for most sources, getting each file's contents ([`VirtualDrop::take`]). A source
+/// that fetches them from another computer then may take as long as the transfer, and nothing
+/// watched Cancel meanwhile (#1705). A call into the thread's own apartment can't be interrupted;
+/// one into another process can. Dropped on the thread that made it.
+pub struct CancelsCalls {
+    stop: Option<flume::Sender<()>>,
+    watcher: Option<std::thread::JoinHandle<()>>,
+    /// Call cancellation was turned on here, and is turned off on drop.
+    enabled: bool,
+    /// Stays on the thread whose calls it cancels.
+    _here: std::marker::PhantomData<*const ()>,
+}
+
+impl CancelsCalls {
+    /// Watches `progress.cancel` for the calls this thread makes until dropped.
+    pub fn on(progress: &Arc<OpProgress>) -> Self {
+        let id = current_thread();
+        let enabled = reader::enable_cancellation();
+        let (stop, stopped) = flume::bounded::<()>(1);
+        let progress = Arc::clone(progress);
+        let watcher = std::thread::Builder::new()
+            .name("source call watch".into())
+            .spawn(move || watch_calls(id, &progress, &stopped))
+            .inspect_err(|e| log::warn!("can't watch the calls to the files' program: {e}"))
+            .ok();
+        Self {
+            stop: Some(stop),
+            watcher,
+            enabled,
+            _here: std::marker::PhantomData,
+        }
+    }
+}
+
+/// Until `stopped` hangs up: cancels thread `id`'s call once `progress` is cancelled (again every
+/// moment, as the next call may start), and says once when the wait grows long.
+fn watch_calls(id: u32, progress: &OpProgress, stopped: &flume::Receiver<()>) {
+    let started = Instant::now();
+    let mut said = false;
+    while let Err(flume::RecvTimeoutError::Timeout) =
+        stopped.recv_timeout(Duration::from_millis(50))
+    {
+        if progress.cancel.load(Ordering::Relaxed) {
+            reader::cancel_call(id);
+        } else if !said && started.elapsed() >= SLOW_SOURCE {
+            said = true;
+            log::info!(
+                "paste: the program the files come from hasn't answered in {SLOW_SOURCE:?}; \
+                 waiting for it (Cancel stops it)"
+            );
+        }
+    }
+}
+
+impl Drop for CancelsCalls {
+    fn drop(&mut self) {
+        // Hung up: the watcher ends at once.
+        drop(self.stop.take());
+        if let Some(watcher) = self.watcher.take() {
+            // A panic was logged by the panic hook.
+            let _ = watcher.join();
+        }
+        if self.enabled {
+            // Ignored: the thread only makes calls that can't be cancelled again.
+            // SAFETY: pairs with `enable_cancellation` in `on`, on this same thread (not Send).
+            let _ = unsafe { CoDisableCallCancellation(None) };
+        }
     }
 }
 

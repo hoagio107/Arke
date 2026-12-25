@@ -1,3 +1,7 @@
+// Copyright (C) 2026 hoagio107 (Arke Fork)
+// SPDX-License-Identifier: AGPL-3.0-only
+// Additional terms under section 7 of the license: see NOTICE.
+
 //! On-demand "Check locking apps" modal (`inuse::holders` / Linux `open_files::holders`).
 //!
 //! Runs lock inspection strictly off the UI thread with a generation guard, displays each locking

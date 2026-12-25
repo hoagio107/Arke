@@ -1,3 +1,7 @@
+// Copyright (C) 2026 hoagio107 (Arke Fork)
+// SPDX-License-Identifier: AGPL-3.0-only
+// Additional terms under section 7 of the license: see NOTICE.
+
 //! Lazy Details-view metadata columns: Date taken (EXIF), Duration, Bitrate/FPS (video & audio),
 //! and Cloud sync status.
 //!
@@ -192,13 +196,6 @@ impl Explorer {
             .map_or_else(|| SharedString::from(""), |k| k.duration.clone())
     }
 
-    /// Formatted Bitrate / Frame rate cell (e.g. `4,500 kbps · 60 fps`) when available.
-    pub(super) fn bitrate_text(&self, entry: &Entry) -> SharedString {
-        self.meta_columns
-            .of(entry)
-            .map_or_else(|| SharedString::from(""), |k| k.bitrate.clone())
-    }
-
     /// Human-readable cloud sync status for `entry`, derived purely from in-memory flags/states.
     pub(super) fn cloud_status_text(&self, entry: &Entry) -> SharedString {
         if let Some(sync) = self.cloud.snapshot().get(&entry.name).copied() {
@@ -224,7 +221,7 @@ impl Explorer {
     pub(super) fn sync_meta_columns(&mut self, cx: &mut Context<Self>) {
         let details = self.view_mode == ViewMode::Details && !self.search.mode;
         let want_photo = details && self.col_shown(Col::DateTaken);
-        let want_media = details && (self.col_shown(Col::Duration) || self.col_shown(Col::Bitrate));
+        let want_media = details && self.col_shown(Col::Duration);
         if !(want_photo || want_media) {
             self.meta_columns.stop();
             return;

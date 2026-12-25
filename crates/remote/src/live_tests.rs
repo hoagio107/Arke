@@ -1,3 +1,7 @@
+// Copyright (C) 2026 Koimsurai
+// SPDX-License-Identifier: AGPL-3.0-only
+// Additional terms under section 7 of the license: see NOTICE.
+
 //! End to end over real SSH and FTP: the test servers in [`crate::testing`] and
 //! [`crate::testing_ftp`] serve a temp folder and `Remotes` browses and changes it through the
 //! public API.
@@ -46,9 +50,8 @@ fn remotes(cache: &Path) -> Arc<Remotes> {
     })
 }
 
-/// #1030: an RSA key file signs in to a real OpenSSH server, which the test server can't check
-/// (russh without RSA). `ARKE_TEST_SFTP` is the server (`sftp://user@host/`), `ARKE_TEST_KEY` a key
-/// file it takes.
+/// #1030: an RSA key file signs in to a real OpenSSH server, not only to the test server.
+/// `ARKE_TEST_SFTP` is the server (`sftp://user@host/`), `ARKE_TEST_KEY` a key file it takes.
 #[test]
 #[ignore = "needs an OpenSSH server and a key it takes; run by hand"]
 fn an_rsa_key_signs_in_to_openssh() {
@@ -63,6 +66,53 @@ fn an_rsa_key_signs_in_to_openssh() {
     }
     hub.sign_in(&url, None, false).unwrap();
     assert!(!hub.list(&url).unwrap().is_empty());
+}
+
+/// #2465: a server with an RSA host key alone is asked about and signed in to like any other.
+#[test]
+fn a_server_with_only_an_rsa_host_key_is_signed_in_to() {
+    let (root, _root) = temp_dir("rsa-root");
+    let (cache, _cache) = temp_dir("rsa-cache");
+    std::fs::write(root.join("a.txt"), b"x").unwrap();
+    let port = crate::testing::serve_sftp_rsa(root, false);
+    let hub = remotes(&cache);
+    let url = RemoteUrl::from_path(Path::new(&format!("sftp://{USER}@127.0.0.1:{port}/"))).unwrap();
+    match hub.list(&url) {
+        Err(RemoteError::HostKeyUnknown(key)) => {
+            assert_eq!(key.algorithm, "ssh-rsa");
+            hub.trust(&key).unwrap();
+        }
+        other => panic!("expected an unknown host key, got {other:?}"),
+    }
+    hub.sign_in(&url, Some(PASSWORD.into()), false).unwrap();
+    assert_eq!(hub.list(&url).unwrap().len(), 1);
+}
+
+/// ... and one that signs with it in SHA-1 only is connected to once the user allowed that for the
+/// location, and not again after they took it back.
+#[test]
+fn a_sha1_signature_is_taken_only_where_the_user_allowed_it() {
+    let (root, _root) = temp_dir("sha1-root");
+    let (cache, _cache) = temp_dir("sha1-cache");
+    let port = crate::testing::serve_sftp_rsa(root, true);
+    let hub = remotes(&cache);
+    let url = RemoteUrl::from_path(Path::new(&format!("sftp://{USER}@127.0.0.1:{port}/"))).unwrap();
+    let refused = hub.list(&url).unwrap_err();
+    assert!(matches!(refused, RemoteError::OldHostKey), "{refused:?}");
+    assert_eq!(
+        refused.fail_kind(),
+        arke_core::net::FailKind::NeedsLogin,
+        "the dialog is where it is allowed"
+    );
+    hub.set_insecure_allowed(&url, true);
+    match hub.list(&url) {
+        Err(RemoteError::HostKeyUnknown(key)) => hub.trust(&key).unwrap(),
+        other => panic!("expected an unknown host key, got {other:?}"),
+    }
+    hub.sign_in(&url, Some(PASSWORD.into()), false).unwrap();
+    hub.set_insecure_allowed(&url, false);
+    hub.disconnect(&url);
+    assert!(matches!(hub.list(&url), Err(RemoteError::OldHostKey)));
 }
 
 /// #1628: with the password left empty the SSH agent's keys are tried, and when the server takes
@@ -352,6 +402,42 @@ fn a_download_sent_to_another_server_waits_to_be_allowed_over_winhttp() {
         !cdn_saw_auth.load(std::sync::atomic::Ordering::SeqCst),
         "the sign-in went to the other server"
     );
+}
+
+/// #2094: a server that answers a folder asked for without the slash with a 301 to the slashed
+/// address: listing, moving and deleting a folder work through the real WinHTTP transport.
+#[cfg(windows)]
+#[test]
+fn folders_work_on_a_server_that_redirects_to_the_slash_over_winhttp() {
+    use crate::testing_dav::{DavOptions, serve_dav_with};
+    let (root, _root) = temp_dir("dav-slash");
+    let (cache, _cache) = temp_dir("dav-slash-cache");
+    std::fs::create_dir_all(root.join("folder").join("inner")).unwrap();
+    std::fs::write(root.join("folder").join("a.txt"), b"hello").unwrap();
+    let port = serve_dav_with(
+        root.clone(),
+        DavOptions {
+            slash_redirects: true,
+            ..DavOptions::default()
+        },
+    );
+    let hub = Remotes::new(RemotesConfig {
+        known_hosts: None,
+        cache_dir: cache,
+        secrets: Arc::new(crate::creds::NoSecrets),
+        transport: Arc::new(crate::http::WinHttp::new().unwrap()),
+        portable: Arc::new(crate::mtp::NoDevices),
+    });
+    let url = RemoteUrl::from_path(Path::new(&format!("http://{USER}@127.0.0.1:{port}/"))).unwrap();
+    hub.sign_in(&url, Some(PASSWORD.into()), false).unwrap();
+    let folder = url.join("folder");
+    assert_eq!(listed(&hub, &folder).len(), 2);
+    assert!(hub.stat(&folder).unwrap().is_dir_like());
+    hub.rename(&folder, &url.join("moved")).unwrap();
+    assert!(root.join("moved").join("a.txt").is_file());
+    assert!(!root.join("folder").exists());
+    hub.delete(&url.join("moved"), &NoProgress).unwrap();
+    assert!(!root.join("moved").exists());
 }
 
 fn ftp_url(port: u16, user: Option<&str>) -> RemoteUrl {
@@ -779,7 +865,6 @@ fn works_against_a_real_ftp_server() {
 /// without.
 #[test]
 #[ignore = "benchmark; run manually"]
-#[expect(clippy::print_stdout, reason = "the result")]
 fn sftp_speed() {
     let (root, _root) = temp_dir("speed");
     let (cache, _cache) = temp_dir("speed-cache");
@@ -790,21 +875,46 @@ fn sftp_speed() {
         Err(RemoteError::HostKeyUnknown(key)) => hub.trust(&key).unwrap(),
         other => panic!("expected an unknown host key, got {other:?}"),
     }
-    let median = |what: &str, times: usize, run: &dyn Fn()| {
-        let mut took: Vec<_> = (0..times)
-            .map(|_| {
-                let started = std::time::Instant::now();
-                run();
-                started.elapsed()
-            })
-            .collect();
-        took.sort();
-        println!("{what}: median {:?}, best {:?}", took[times / 2], took[0]);
-    };
     median("sign in", 21, &|| {
         hub.disconnect(&url);
         hub.sign_in(&url, Some(PASSWORD.into()), false).unwrap();
     });
+    up_and_down(&hub, &url, &cache);
+}
+
+/// [`sftp_speed`] over FTP, which nothing encrypts: what is timed is this crate's own code.
+#[test]
+#[ignore = "benchmark; run manually"]
+fn ftp_speed() {
+    let (root, _root) = temp_dir("ftp-speed");
+    let (cache, _cache) = temp_dir("ftp-speed-cache");
+    let server = serve_ftp(root, FtpOptions::default());
+    let url = RemoteUrl::from_path(Path::new(&format!(
+        "ftp://{USER}@127.0.0.1:{}/",
+        server.port
+    )))
+    .unwrap();
+    let hub = remotes(&cache);
+    hub.sign_in(&url, Some(PASSWORD.into()), false).unwrap();
+    up_and_down(&hub, &url, &cache);
+}
+
+/// Prints how long `run` takes, the median and the best of `times`.
+#[expect(clippy::print_stdout, reason = "the result of a benchmark")]
+fn median(what: &str, times: usize, run: &dyn Fn()) {
+    let mut took: Vec<_> = (0..times)
+        .map(|_| {
+            let started = std::time::Instant::now();
+            run();
+            started.elapsed()
+        })
+        .collect();
+    took.sort();
+    println!("{what}: median {:?}, best {:?}", took[times / 2], took[0]);
+}
+
+/// Times 256 MB to the server and back.
+fn up_and_down(hub: &Remotes, url: &RemoteUrl, cache: &Path) {
     let data = vec![7u8; 256 * 1024 * 1024];
     let file = url.join("big.bin");
     median("256 MB up", 7, &|| {

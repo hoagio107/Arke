@@ -1,3 +1,7 @@
+// Copyright (C) 2026 hoagio107 (Arke Fork)
+// SPDX-License-Identifier: AGPL-3.0-only
+// Additional terms under section 7 of the license: see NOTICE.
+
 //! Interactive Disk Usage Treemap page (`disk_usage_page.rs`).
 //!
 //! Powered directly by Arke's 3-tier folder counting stack:
@@ -619,7 +623,7 @@ impl DiskUsageView {
             TileKind::OtherSmall { count } => (
                 SharedString::from(t!("disk_usage.other_small", count = count).into_owned()),
                 theme::text_subtle(),
-                theme::tag_wash("gray"),
+                theme::catalog_wash("gray"),
                 None,
                 false,
             ),
@@ -1046,7 +1050,7 @@ impl Render for DiskUsageView {
 /// combines subfolder sizes with direct files in `dir`. Background thread only.
 fn run_disk_usage_scan(
     fs: &Arc<dyn arke_core::Fs>,
-    index: Option<&arke_core::index_service::IndexService>,
+    index: Option<&arke_core::index_service::IndexSet>,
     dir: &Path,
     generation: u64,
     cancel: &AtomicBool,
@@ -1214,7 +1218,7 @@ fn category_name(category: Category) -> String {
 
 fn item_palette(item: &DiskItem) -> (gpui::Rgba, gpui::Rgba) {
     if item.is_dir {
-        return (theme::tag_dot("amber"), theme::tag_wash("amber"));
+        return (theme::tag_dot("amber"), theme::catalog_wash("amber"));
     }
     let wash_key = match item.category {
         Category::Code => "blue",
@@ -1225,7 +1229,7 @@ fn item_palette(item: &DiskItem) -> (gpui::Rgba, gpui::Rgba) {
         Category::Archives => "red",
         Category::Other => "gray",
     };
-    (category_color(item.category), theme::tag_wash(wash_key))
+    (category_color(item.category), theme::catalog_wash(wash_key))
 }
 
 /// Styling and label bundle passed from [`DiskUsageView::render_tile`] to

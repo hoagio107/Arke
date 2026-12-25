@@ -1,3 +1,7 @@
+// Copyright (C) 2026 Koimsurai
+// SPDX-License-Identifier: AGPL-3.0-only
+// Additional terms under section 7 of the license: see NOTICE.
+
 //! The filter section of the search panel (Type, Size, Date modified, Contents) and the content
 //! search for "this folder".
 //!
@@ -20,20 +24,21 @@ use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::time::{Duration, Instant};
 
 use arke_core::content::{ContentMatcher, worth_reading};
-use arke_core::filter::{NameHits, filter_by_query};
+use arke_core::filter::NameHits;
 use arke_core::index_query::{
     self as iq, DatePreset, Facet, FacetState, Query, SizePreset, TypeFilter,
 };
 use arke_core::site::{Site, site_of};
 use arke_core::{Entry, Gen, SortSpec};
 use gpui::{
-    AnimationExt as _, AnyElement, Bounds, ClickEvent, Context, Focusable as _, MouseButton,
+    AnimationExt as _, AnyElement, App, Bounds, ClickEvent, Context, Focusable as _, MouseButton,
     MouseDownEvent, Pixels, Task, Window, canvas, div, prelude::*, svg,
 };
 use rust_i18n::t;
 
 use super::scope::{PanelItem, Scope};
 use super::similar::SimilarRow;
+use super::tagging::Among;
 use super::{Explorer, spawn_thread};
 use crate::a11y::A11yExt as _;
 use crate::assets::Icon;
@@ -59,9 +64,18 @@ fn no_contents(dir: &Path) -> Option<Cow<'static, str>> {
 pub(crate) const FACETS: [Facet; 3] = [Facet::Type, Facet::Size, Facet::Date];
 
 /// Inputs a filter result depends on: directory, content version, sort, query, whether similar
-/// names are listed too, picker filter, and catalog revision (0 when the query has no `tag:`/`note:`
-/// terms). Any change means recompute.
-pub(super) type FilterKey = (Gen, u64, SortSpec, String, bool, super::PickerFilter, u64);
+/// names are listed too, tags revision, picker filter, and catalog revision (0 when the query has
+/// no `note:` terms). Any change means recompute.
+pub(super) type FilterKey = (
+    Gen,
+    u64,
+    SortSpec,
+    String,
+    bool,
+    Option<u64>,
+    super::PickerFilter,
+    u64,
+);
 
 /// A filter result and the inputs it was made from.
 pub(super) struct Filtered {
@@ -210,7 +224,7 @@ fn measure(geometry: &Rc<RefCell<PanelGeometry>>, what: Measured) -> impl IntoEl
     canvas(
         move |bounds, window, _| {
             if geometry.borrow_mut().set(what, bounds) {
-                window.refresh();
+                crate::redraw::after_this_frame(window);
             }
         },
         |_, (), _, _| {},
@@ -265,6 +279,7 @@ pub(crate) fn facet_name(facet: Facet) -> Cow<'static, str> {
         Facet::Size => t!("filter.size"),
         Facet::Date => t!("filter.date"),
         Facet::Content => t!("filter.contents"),
+        Facet::Tag => t!("tag.word"),
     }
 }
 
@@ -273,7 +288,7 @@ fn any_label(facet: Facet) -> Cow<'static, str> {
     match facet {
         Facet::Size => t!("filter.any_size"),
         Facet::Date => t!("filter.any_date"),
-        Facet::Type | Facet::Content => t!("filter.any_type"),
+        Facet::Type | Facet::Content | Facet::Tag => t!("filter.any_type"),
     }
 }
 
@@ -283,12 +298,13 @@ const fn facet_id(facet: Facet) -> &'static str {
         Facet::Size => "filter-size",
         Facet::Date => "filter-date",
         Facet::Content => "filter-contents",
+        Facet::Tag => "filter-tag",
     }
 }
 
 const fn facet_slot(facet: Facet) -> usize {
     match facet {
-        Facet::Type | Facet::Content => 0,
+        Facet::Type | Facet::Content | Facet::Tag => 0,
         Facet::Size => 1,
         Facet::Date => 2,
     }
@@ -309,6 +325,9 @@ fn state_label<T: Copy>(
 /// What a condition token in the search box says (`search_tokens.rs`): the preset's name
 /// ("Images", "This week"), or the term as typed.
 pub(super) fn condition_label(term: &str) -> String {
+    if let Some(names) = iq::tag_term_names(term) {
+        return t!("tag.on_item", tags = names.join(&t!("tag.between"))).into_owned();
+    }
     state_label(&iq::type_state(term), type_label)
         .or_else(|| state_label(&iq::size_state(term), size_label))
         .or_else(|| {
@@ -427,7 +446,7 @@ impl Explorer {
     /// Removes every filter (the name text stays; content text becomes name text again).
     pub(crate) fn clear_filters(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let mut text = iq::set_content_search(&self.query, false);
-        for facet in FACETS {
+        for facet in FACETS.into_iter().chain([Facet::Tag]) {
             text = iq::set_facet(&text, facet, None);
         }
         self.panel.menu = None;
@@ -460,12 +479,16 @@ impl Explorer {
                 date_label,
             ),
             Facet::Content => iq::has_content_term(text).then(|| facet_name(facet).into_owned()),
+            Facet::Tag => iq::has_tag_term(text).then(|| facet_name(facet).into_owned()),
         }
     }
 
     /// Some filter is set (Clear filters shows).
     pub(crate) fn any_filter(&self) -> bool {
-        FACETS.iter().any(|f| self.facet_value(*f).is_some()) || iq::has_content_term(&self.query)
+        FACETS
+            .into_iter()
+            .chain([Facet::Tag, Facet::Content])
+            .any(|facet| self.facet_value(facet).is_some())
     }
 
     /// Rows of `facet`'s menu for the current text.
@@ -493,7 +516,7 @@ impl Explorer {
                 date_label,
                 DatePreset::term,
             ),
-            Facet::Content => Vec::new(),
+            Facet::Content | Facet::Tag => Vec::new(),
         }
     }
 
@@ -599,7 +622,7 @@ impl Explorer {
                 match facet {
                     Facet::Type => "filter-type-clear",
                     Facet::Size => "filter-size-clear",
-                    Facet::Date | Facet::Content => "filter-date-clear",
+                    Facet::Date | Facet::Content | Facet::Tag => "filter-date-clear",
                 },
                 Icon::Close,
                 label,
@@ -861,8 +884,11 @@ impl Explorer {
     }
 
     /// The inputs of the filter of the list as it is now.
-    pub(super) fn filter_key(&self, has_catalog: bool, cx: &gpui::App) -> Option<FilterKey> {
+    pub(super) fn filter_key(&self, cx: &App) -> Option<FilterKey> {
         let model = self.model.as_ref()?;
+        let has_catalog = !self.query.trim().is_empty()
+            && Query::parse(&self.query, arke_core::index_query::Clock::default())
+                .has_catalog_filters();
         let catalog_rev = if has_catalog {
             crate::catalog_store::CatalogStore::try_global(cx).map_or(0, |s| s.read(cx).revision())
         } else {
@@ -874,6 +900,7 @@ impl Explorer {
             model.sorted_by,
             self.query.clone(),
             self.similar_opened(),
+            self.tags_revision(cx),
             self.picker_filter.clone(),
             catalog_rev,
         ))
@@ -896,12 +923,13 @@ impl Explorer {
     /// Starts reading this folder's files for `query`'s content text; matches stream into the
     /// filtered list. Replacing or dropping `filter.content` stops it. The files are those whose
     /// name is as typed, and then the similar ones once they were opened or when none of the
-    /// others has the text.
+    /// others has the text; only those `among` when tags are asked for too.
     pub(super) fn start_content_filter(
         &mut self,
         key: FilterKey,
         entries: Arc<Vec<Entry>>,
         query: Query,
+        among: Option<Among>,
         cx: &mut Context<Self>,
     ) {
         let (Some(matcher), Some(dir)) = (
@@ -941,7 +969,7 @@ impl Explorer {
         self.filter.inflight = Some(key.clone());
         let (asked, similar) = (query.clone(), key.4);
         spawn_thread("content-filter", move || {
-            reading.run(&entries, &asked, similar);
+            reading.run(&entries, &asked, among.as_ref(), similar);
         });
         self.filter.task = Some(cx.spawn(async move |this, cx| {
             let mut found: Vec<Match> = Vec::new();
@@ -986,11 +1014,11 @@ impl Reading {
     /// Reads the files among `entries` that `query` is for: those named as typed, then the
     /// similar ones if `similar` asks for them or none of the others has the text (as a search
     /// of the subfolders falls back to them).
-    fn run(&self, entries: &[Entry], query: &Query, similar: bool) {
-        let (names, mut others) = candidates(entries, query, similar);
+    fn run(&self, entries: &[Entry], query: &Query, among: Option<&Among>, similar: bool) {
+        let (names, mut others) = candidates(entries, query, among, similar);
         let found = self.read_files(names, false) || self.cancel.load(Ordering::Relaxed);
         if !(found || similar) && others.is_empty() && iq::has_similar(&query.text) {
-            others = candidates(entries, query, true).1;
+            others = candidates(entries, query, among, true).1;
         }
         self.read_files(others, true);
         if !self.cancel.load(Ordering::Relaxed) {
@@ -1051,8 +1079,13 @@ impl Reading {
 
 /// The entries `query`'s name text and conditions leave: those named as typed, and the similar
 /// ones.
-fn candidates(entries: &[Entry], query: &Query, similar: bool) -> (Vec<Entry>, Vec<Entry>) {
-    let mut names = filter_by_query(entries, query, similar).unwrap_or_default();
+fn candidates(
+    entries: &[Entry],
+    query: &Query,
+    among: Option<&Among>,
+    similar: bool,
+) -> (Vec<Entry>, Vec<Entry>) {
+    let mut names = super::tagging::find(entries, query, among, similar);
     let exact = names.entries.len() - names.similar;
     let others = names.entries.split_off(exact);
     (names.entries, others)

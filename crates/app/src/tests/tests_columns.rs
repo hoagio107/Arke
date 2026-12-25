@@ -1,3 +1,7 @@
+// Copyright (C) 2026 Koimsurai
+// SPDX-License-Identifier: AGPL-3.0-only
+// Additional terms under section 7 of the license: see NOTICE.
+
 //! GPUI tests for the Details header and columns (`explorer/details.rs`): multi-key sorting,
 //! reordering, resizing and fitting, the column menu, and the Link target column.
 
@@ -521,6 +525,36 @@ fn drag_preview_edge(cx: &mut VisualTestContext, dx: Pixels) {
     cx.run_until_parked();
 }
 
+/// #2210: columns that fit leave nothing to scroll sideways at any interface scale or density,
+/// so the bar along the bottom stays away.
+#[gpui::test]
+fn columns_that_fit_dont_scroll_at_any_scale(cx: &mut TestAppContext) {
+    use crate::settings::Density;
+    let fs = FakeFs::new();
+    fs.insert_dir(r"C:\p", vec![file("a.txt", 1), file("b.txt", 2)]);
+    let (ws, cx) = setup_workspace(cx, fs, r"C:\p");
+    let view = ws.update(cx, |ws, _| ws.active_view().clone());
+    wait_until(cx, &view, "load", loaded(r"C:\p"));
+    for density in [Density::Compact, Density::Standard] {
+        for scale in [80, 90, 100, 110, 125, 150] {
+            change_settings(cx, |st| {
+                st.density = density;
+                st.ui_scale = scale;
+            });
+            for width in [1728., 1601., 1600.] {
+                cx.simulate_resize(gpui::size(px(width), px(900.)));
+                cx.run_until_parked();
+                let max = view.update(cx, |v, _| v.list_scroll_max_for_test().x);
+                assert!(
+                    max < px(0.5),
+                    "{density:?} at {scale}%, {width} px: {max:?}"
+                );
+            }
+        }
+    }
+    change_settings(cx, |st| st.ui_scale = 100);
+}
+
 /// A reported layout: a 1600 px window with the sidebar, the preview pane dragged to 336 px,
 /// Date created on and some columns sized by hand. The columns fit beside the preview pane
 /// (Name gives way, the hand-sized columns keep their widths), also after widening the pane or a
@@ -585,20 +619,42 @@ fn columns_fit_beside_the_preview_pane(cx: &mut TestAppContext) {
     assert_eq!(saved_width(cx, Col::Size), Some(115));
     assert_eq!(columns(&view, cx)[0].2, crate::theme::col_name());
 
-    // Wider still: the preview pane stops where the columns would no longer fit (#1006), so
-    // Name stays at its minimum and the list doesn't scroll.
+    // Wider still: a width dragged to is kept and the columns scroll under it (#1684), Name at
+    // its minimum and the others as sized.
     drag_preview_edge(cx, px(-150.));
     assert_eq!(columns(&view, cx)[0].2, crate::theme::col_name());
     assert_eq!(hand_sized(cx), widths);
-    assert!(scroll_max(cx) < px(0.5), "the preview gave way: no scroll");
-    // A narrower window: the preview narrows to its minimum before the list shrinks.
+    assert!(
+        scroll_max(cx) > px(0.5),
+        "the columns scroll beside the wider preview"
+    );
+    // A narrower window: the width dragged to is kept as a share of the room it was dragged in,
+    // so the preview shrinks with the window, the list never below its bare minimum (#1684).
     cx.simulate_resize(gpui::size(px(1200.), px(900.)));
     cx.run_until_parked();
-    assert_eq!(
-        view.update(cx, |v, _| v.fit_for_test()),
-        (true, f32::from(crate::theme::scaled_px(220.)))
+    let (shown, fit) = view.update(cx, |v, _| v.fit_for_test());
+    assert!(shown);
+    assert!(fit > 0. && fit < 586., "shrunk with the window: {fit}");
+    let (list, bare) = view.update(cx, |v, _| {
+        (v.list_bounds_for_test().size.width, v.bare_list_width())
+    });
+    assert!(list >= bare - px(1.), "{list:?} keeps {bare:?}");
+    // A window too narrow for the preview and the bare list: the preview is not drawn, and still
+    // switched on.
+    cx.simulate_resize(gpui::size(px(500.), px(900.)));
+    cx.run_until_parked();
+    assert!(!view.update(cx, |v, _| v.fit_for_test()).0, "hidden");
+    assert!(
+        cx.update(|_, cx| crate::settings::SettingsStore::global(cx)
+            .read(cx)
+            .settings
+            .preview_pane),
+        "still on"
     );
-    assert!(scroll_max(cx) > px(0.), "too wide for the list: it scrolls");
+    // Back in the window it was dragged in: exactly the width dragged.
+    cx.simulate_resize(gpui::size(px(1600.), px(900.)));
+    cx.run_until_parked();
+    assert_eq!(view.update(cx, |v, _| v.fit_for_test()), (true, 586.));
     let list = view.update(cx, |v, _| v.list_bounds_for_test());
     cx.simulate_event(gpui::ScrollEvent {
         position: list.origin + point(px(80.), px(40.)),
@@ -752,6 +808,35 @@ fn an_item_is_read_as_its_view_shows_it(cx: &mut TestAppContext) {
         [["notes.txt", &here, date, &size].join(", ")],
         "a search result"
     );
+}
+
+/// #2413: a screen reader reads a date in the form the date setting shows it.
+#[gpui::test]
+#[cfg_attr(not(windows), ignore = "written with Windows paths")]
+fn a_date_is_read_as_the_date_setting_shows_it(cx: &mut TestAppContext) {
+    let time = SystemTime::UNIX_EPOCH + Duration::from_secs(1_700_000_000);
+    let note = Entry::new("notes.txt", EntryKind::File, 1536, Some(time), 0x20);
+    let fs = FakeFs::new();
+    fs.insert_dir(r"C:\read", vec![note]);
+    let shell = Arc::new(FakeShell::default());
+    *shell.short_date.lock() = Some("Today 07:49".to_owned());
+    let (view, cx) = setup(cx, fs, shell, r"C:\read");
+    wait_until(cx, &view, "load", loaded(r"C:\read"));
+    cx.dispatch_action(crate::explorer::ViewDetails);
+    cx.run_until_parked();
+    let read = |cx: &mut VisualTestContext| -> String {
+        screen::connect(cx);
+        screen::Screen::read(cx)
+            .labels("ListBoxOption")
+            .into_iter()
+            .find(|row| row.starts_with("notes.txt"))
+            .expect("the row is listed")
+    };
+    let short = read(cx);
+    assert!(short.contains(", Today 07:49, "), "{short}");
+    change_settings(cx, |st| st.full_dates = true);
+    let full = read(cx);
+    assert!(full.contains(", 2026-01-01 00:00, "), "{full}");
 }
 
 /// A folder of pictures at `dir`: each of `shapes` is a PNG of that width and height, named in
@@ -1030,6 +1115,126 @@ fn length_column_reads_only_what_is_on_screen_and_never_a_cloud_file(cx: &mut Te
         read.iter().all(|p| !p.ends_with("cloud.mp4")),
         "an online-only file was read"
     );
+}
+
+/// #2171: the Bitrate column is off by default and then nothing is read. Turned on, a video's or
+/// song's row shows its bitrate as the preview writes it, and a file without one shows nothing.
+#[gpui::test]
+#[cfg_attr(not(windows), ignore = "written with Windows paths")]
+fn bitrate_column_shows_bitrates_once_read(cx: &mut TestAppContext) {
+    let dir = r"C:\rate2171a";
+    let (fs, shell) = lengths_fs(dir);
+    shell
+        .media_bitrates
+        .lock()
+        .insert("c.mp3".to_owned(), 320_000);
+    let (view, cx) = setup(cx, fs, Arc::clone(&shell), dir);
+    wait_until(cx, &view, "load", loaded(dir));
+    for _ in 0..3 {
+        cx.update(|window, _| window.refresh());
+        cx.run_until_parked();
+    }
+    assert!(shell.detail_reads.lock().is_empty(), "nothing was read");
+    let columns = view.update(cx, |v, _| v.header_columns_for_test());
+    assert!(columns.iter().all(|(c, ..)| *c != Col::Bitrate));
+
+    change_settings(cx, |st| st.show_bitrate = true);
+    let columns = view.update(cx, |v, _| v.header_columns_for_test());
+    assert!(columns.iter().any(|(c, ..)| *c == Col::Bitrate));
+    let row_read = |cx: &mut VisualTestContext, name: &str| -> Option<String> {
+        screen::connect(cx);
+        let start = format!("{name}, ");
+        screen::Screen::read(cx)
+            .with_role("ListBoxOption")
+            .map(|n| n.label().to_owned())
+            .find(|label| label == name || label.starts_with(&start))
+    };
+    let has = |row: Option<String>, text: &str| {
+        row.is_some_and(|row| row.contains(&format!(", {text}, ")))
+    };
+    wait_screen(cx, "bitrates read", |cx| {
+        has(row_read(cx, "a.mp4"), "4,500 kbps") && has(row_read(cx, "c.mp3"), "320 kbps")
+    });
+    for blank in ["silent.mp4", "note.txt"] {
+        let row = row_read(cx, blank).expect("the row is listed");
+        assert!(!row.contains("kbps"), "{blank} has no bitrate: {row}");
+    }
+
+    change_settings(cx, |st| st.show_bitrate = false);
+    let columns = view.update(cx, |v, _| v.header_columns_for_test());
+    assert!(columns.iter().all(|(c, ..)| *c != Col::Bitrate));
+}
+
+/// #2171: a click on the Bitrate header sorts the highest first; a second click the lowest first.
+/// Files without a bitrate come after the rest both ways.
+#[gpui::test]
+#[cfg_attr(not(windows), ignore = "written with Windows paths")]
+fn bitrate_column_sorts_by_bitrate_with_blanks_last(cx: &mut TestAppContext) {
+    let dir = r"C:\rate2171b";
+    let (fs, shell) = lengths_fs(dir);
+    {
+        let mut bitrates = shell.media_bitrates.lock();
+        bitrates.insert("a.mp4".to_owned(), 4_000_000);
+        bitrates.insert("b.mkv".to_owned(), 8_000_000);
+        bitrates.insert("c.mp3".to_owned(), 128_000);
+        bitrates.insert("d.flac".to_owned(), 900_000);
+    }
+    let (view, cx) = setup(cx, fs, shell, dir);
+    wait_until(cx, &view, "load", loaded(dir));
+    change_settings(cx, |st| st.show_bitrate = true);
+    click_header(&view, cx, Col::Bitrate, Modifiers::none());
+    wait_until(cx, &view, "highest first", |v| {
+        names(v)
+            == [
+                "b.mkv",
+                "a.mp4",
+                "d.flac",
+                "c.mp3",
+                "silent.mp4",
+                "note.txt",
+            ]
+    });
+    click_header(&view, cx, Col::Bitrate, Modifiers::none());
+    wait_until(cx, &view, "lowest first", |v| {
+        names(v)
+            == [
+                "c.mp3",
+                "d.flac",
+                "a.mp4",
+                "b.mkv",
+                "note.txt",
+                "silent.mp4",
+            ]
+    });
+}
+
+/// #2171: with the Length and Bitrate columns both shown, a file is asked of the system once.
+#[gpui::test]
+#[cfg_attr(not(windows), ignore = "written with Windows paths")]
+fn bitrate_column_shares_the_read_with_length(cx: &mut TestAppContext) {
+    let dir = r"C:\rate2171c";
+    let (fs, shell) = media_mix_fs(dir, &["a.mp4"]);
+    let (view, cx) = setup(cx, fs, Arc::clone(&shell), dir);
+    wait_until(cx, &view, "load", loaded(dir));
+    cx.dispatch_action(crate::explorer::ViewDetails);
+    cx.run_until_parked();
+    change_settings(cx, |st| {
+        st.show_length = true;
+        st.show_bitrate = true;
+    });
+    wait_screen(cx, "lengths and bitrates read", |cx| {
+        screen::connect(cx);
+        let read = screen::Screen::read(cx)
+            .with_role("ListBoxOption")
+            .filter(|n| n.label().contains(", 3:07, ") && n.label().contains(", 4,500 kbps, "))
+            .count();
+        read == 2
+    });
+    let reads = shell.detail_reads.lock().clone();
+    for name in ["a.mp4", "song.mp3"] {
+        let times = reads.iter().filter(|p| p.ends_with(name)).count();
+        assert_eq!(times, 1, "{name} was asked of the system {times} times");
+    }
 }
 
 /// A folder at `dir` with a video, a song, a picture of 400 × 300 and a text file; the video is

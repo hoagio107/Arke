@@ -1,3 +1,7 @@
+// Copyright (C) 2026 hoagio107 (Arke Fork)
+// SPDX-License-Identifier: AGPL-3.0-only
+// Additional terms under section 7 of the license: see NOTICE.
+
 //! Pure-Rust parser for Windows Library definition files (`.library-ms`).
 //!
 //! Windows Libraries (stored in `%APPDATA%\Microsoft\Windows\Libraries\*.library-ms`) are small

@@ -1,3 +1,7 @@
+// Copyright (C) 2026 Koimsurai
+// SPDX-License-Identifier: AGPL-3.0-only
+// Additional terms under section 7 of the license: see NOTICE.
+
 //! One table over every place that opens the menu of a folder, a drive or a file: the file list
 //! and its empty space, the sidebar's rows and tiles, and Home's cards and recent files. What
 //! Settings › Context menu, Shift and the pins do is the same in all of them.
@@ -116,9 +120,9 @@ fn window(
     wait_until(cx, &view, "load", |v| {
         loaded(r"C:\work")(v) && v.places.len() > 2
     });
+    change_shares(cx, |shares| *shares = vec![PathBuf::from(r"\\nas\docs")]);
     change(cx, |st| {
         st.favorites = Some(vec![PathBuf::from(r"C:\work")]);
-        st.net_places = vec![PathBuf::from(r"\\nas\docs")];
         st.pin_hint_seen = true;
     });
     cx.simulate_resize(gpui::size(gpui::px(1200.), gpui::px(900.)));
@@ -272,7 +276,7 @@ fn the_layout_of_a_menu_as_built_changes_nothing(cx: &mut TestAppContext) {
     let (view, cx) = window(cx, Arc::new(FakeShell::default()));
     let same = |cx: &mut VisualTestContext, kind: MenuKind, place: (&str, Spot)| {
         let built = drawn_with(&view, cx, place, Vec::new());
-        let layout = menu_built_layout(kind, &[]);
+        let layout = menu_built_layout(kind, &[], &[]);
         let layout = layout.iter().map(crate::menu_layout::Token::text).collect();
         assert_eq!(drawn_with(&view, cx, place, layout), built, "{}", place.0);
     };
@@ -437,8 +441,8 @@ fn paste_is_offered_wherever_files_can_go(cx: &mut TestAppContext) {
     ]);
     shell.blank_discs.lock().push(PathBuf::from(r"E:\"));
     let (view, cx) = window(cx, Arc::clone(&shell));
+    change_shares(cx, |shares| shares.push(r"\\box".into()));
     change(cx, |st| {
-        st.net_places.push(r"\\box".into());
         st.remote_places.push(crate::settings::RemotePlace {
             url: "sftp://me@files/srv".into(),
             key_file: None,

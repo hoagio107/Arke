@@ -1,3 +1,7 @@
+// Copyright (C) 2026 hoagio107 (Arke Fork)
+// SPDX-License-Identifier: AGPL-3.0-only
+// Additional terms under section 7 of the license: see NOTICE.
+
 //! Native Windows virtual disk mounting (`.iso`, `.vhd`, `.vhdx`) via dynamically loaded
 //! `virtdisk.dll` from `System32`.
 //!

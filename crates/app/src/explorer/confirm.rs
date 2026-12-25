@@ -1,7 +1,12 @@
+// Copyright (C) 2026 Koimsurai
+// SPDX-License-Identifier: AGPL-3.0-only
+// Additional terms under section 7 of the license: see NOTICE.
+
 //! Confirmation dialogs: before recycling (when enabled), before deleting permanently, on
-//! extension changes, and about items a copy or move kept back because the destination can't
-//! keep some of their properties. The name conflict dialog of copies and moves
-//! (`conflict_dialog.rs`) keeps its state here too, so either one open owns the keyboard.
+//! extension changes, on a rename onto a taken name (`ops/taken_name.rs`), and about items a copy
+//! or move kept back because the destination can't keep some of their properties. The name
+//! conflict dialog of copies and moves (`conflict_dialog.rs`) keeps its state here too, so either
+//! one open owns the keyboard.
 //!
 //! Covers the whole window like Quick Look. As in File Explorer's dialogs (#564) the keyboard
 //! starts on the confirm button; Left, Right, Tab and Shift+Tab move it between the buttons (with
@@ -28,7 +33,7 @@ use rust_i18n::t;
 
 use super::Explorer;
 use super::bin_ask;
-use super::ops::{OpFollowUp, PropertiesAsk};
+use super::ops::{OpFollowUp, PropertiesAsk, TakenName};
 use crate::components::dialog::{DialogNext, DialogPrev};
 use crate::shell::{BinAnswer, BinQuestion, FileOp};
 use crate::theme;
@@ -50,9 +55,12 @@ pub(crate) fn bind_keys(cx: &mut App) {
     cx.bind_keys([
         KeyBinding::new("enter", ConfirmOk, Some(CONTEXT)),
         KeyBinding::new("escape", ConfirmCancel, Some(CONTEXT)),
-        // The access keys of Explorer's Yes / No dialogs.
+        // The access keys of Explorer's Yes / No dialogs; also with Shift, still held down from
+        // the Shift+Delete that asked (#2469).
         KeyBinding::new("y", ConfirmYes, Some(CONTEXT)),
+        KeyBinding::new("shift-y", ConfirmYes, Some(CONTEXT)),
         KeyBinding::new("n", ConfirmCancel, Some(CONTEXT)),
+        KeyBinding::new("shift-n", ConfirmCancel, Some(CONTEXT)),
         // Like Explorer's: the arrows go from button to button as Tab does, round the dialog.
         KeyBinding::new("left", DialogPrev, Some(CONTEXT)),
         KeyBinding::new("right", DialogNext, Some(CONTEXT)),
@@ -274,6 +282,9 @@ pub(crate) enum ConfirmAction {
     /// Delete items that don't fit the Recycle Bin permanently, and recycle the rest; the delete
     /// waits for the answer, with nothing moved (#1132).
     Bin(Box<bin_ask::Ask>),
+    /// Give the renamed file the first free name, or merge the renamed folder into the one with
+    /// its new name; cancelling brings the rename box back (#2150).
+    TakenName(Box<TakenName>),
 }
 
 /// The dialog asking to run a rename or a new item as administrator (#586).
@@ -304,7 +315,8 @@ impl ConfirmAction {
             | Self::NoBin { .. }
             | Self::Elevate(_)
             | Self::Redirect { .. }
-            | Self::Bin(_) => t!("confirm.cancel"),
+            | Self::Bin(_)
+            | Self::TakenName(_) => t!("confirm.cancel"),
         }
         .into_owned()
         .into()
@@ -798,6 +810,7 @@ impl Explorer {
                 );
             }
             ConfirmAction::DropProperties(ask) => self.run_without_properties(*ask, cx),
+            ConfirmAction::TakenName(taken) => self.taken_name_agreed(*taken, cx),
             // Both answered above.
             ConfirmAction::Elevate(_) | ConfirmAction::Bin(_) => {}
             ConfirmAction::Redirect { path, server } => {
@@ -849,6 +862,10 @@ impl Explorer {
                 ConfirmAction::DropProperties(ask) => Some(std::mem::take(&mut ask.failed)),
                 ConfirmAction::Bin(ask) => {
                     ask.answer(BinAnswer::Cancel);
+                    None
+                }
+                ConfirmAction::TakenName(taken) => {
+                    self.taken_name_declined(taken);
                     None
                 }
                 ConfirmAction::Op(..)

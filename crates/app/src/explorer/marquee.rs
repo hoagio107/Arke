@@ -1,11 +1,20 @@
+// Copyright (C) 2026 Koimsurai
+// SPDX-License-Identifier: AGPL-3.0-only
+// Additional terms under section 7 of the license: see NOTICE.
+
 //! Marquee selection: drag from empty list space (below or right of the rows, gaps in the grid) to
-//! select everything inside the box, in a folder's list or in search results. Ctrl adds to the
-//! selection; dragging past the edge auto-scrolls.
+//! select everything inside the box, in a folder's list or in search results. With Ctrl the
+//! selection from before the drag is kept and the box flips what it reaches, selecting unselected
+//! items and unselecting selected ones (#1950); dragging past the edge auto-scrolls.
 //! Pressing on an item still starts a file drag, like Explorer. In the Details view, the column
 //! view's current column and the List view the blank space of a row that isn't selected counts as
 //! empty space, as in File Explorer (#917): only its icon and the text of its cells drag the item.
 //! A selected row drags from anywhere on it (#973). The List view scrolls sideways, so a box
 //! dragged past its left or right edge scrolls it that way.
+//!
+//! A finger moving the way the list scrolls scrolls it. Any other way it is a press there, as in
+//! File Explorer (#2409): on a selected item it drags what is selected, anywhere else, an item
+//! that isn't selected included, it draws a marquee.
 //!
 //! The start point is kept in content coordinates (window minus scroll) so the box grows while
 //! scrolling. Drag events are registered with the window during paint so they arrive outside the
@@ -16,9 +25,9 @@ use std::rc::Rc;
 use std::sync::Arc;
 
 use gpui::{
-    AnyElement, Bounds, Context, DispatchPhase, MouseButton, MouseDownEvent, MouseMoveEvent,
-    MouseUpEvent, Pixels, Point, UniformListScrollHandle, Window, canvas, div, point, prelude::*,
-    px,
+    AnyElement, Axis, Bounds, Context, DispatchPhase, HitboxBehavior, MouseButton, MouseDownEvent,
+    MouseMoveEvent, MouseUpEvent, Pixels, Point, TouchDragEvent, TouchPhase,
+    UniformListScrollHandle, Window, canvas, div, point, prelude::*, px,
 };
 
 use super::{Explorer, ViewMode, layout};
@@ -36,6 +45,9 @@ pub(crate) struct Marquee {
     current: Point<Pixels>,
     /// Selection before the drag (kept with Ctrl)
     base: Vec<Arc<str>>,
+    /// Started with Ctrl (#1950): the box flips what it reaches into instead of adding it, as in
+    /// File Explorer, so dragging over selected items unselects them.
+    toggle: bool,
     /// Past the threshold: only then draw the box and change the selection
     dragging: bool,
     /// The item whose row's blank space it was started from (#917): that row doesn't drag its
@@ -73,13 +85,11 @@ impl Explorer {
     }
 
     /// Where the rows start: the list's corner, and in the column view the current column's (right
-    /// of the parent column, under its top padding, further right with the levels above scrolled
-    /// to).
+    /// of the levels', under its top padding).
     fn marquee_origin(&self) -> Point<Pixels> {
         let origin = self.list_bounds.get().origin;
         if self.columns_active() {
-            let left = self.parent_column_drawn() + self.strip_back();
-            origin + point(left, theme::s_4())
+            origin + point(self.current_column_left(), theme::s_4())
         } else {
             origin
         }
@@ -104,6 +114,10 @@ impl Explorer {
         if std::mem::take(&mut self.press.row) || !self.marquee_allowed() {
             return;
         }
+        // While a tag is stuck on items, a press beside them is a miss.
+        if super::tagging::carried(cx).is_some() {
+            return;
+        }
         // Presses in the levels above are not the current column's: no marquee, nothing cleared.
         if self.columns_active() && event.position.x < self.marquee_origin().x {
             return;
@@ -124,32 +138,54 @@ impl Explorer {
             start: event.position - offset,
             current: event.position,
             base,
+            toggle: additive,
             dragging: false,
             row: None,
         });
         cx.notify();
     }
 
+    /// Whether a finger that went down at `start` in the list and has moved `by` presses there
+    /// instead of scrolling (#2409): it moves a way the list doesn't scroll.
+    fn takes_finger(&self, start: Point<Pixels>, by: Point<Pixels>, cx: &Context<Self>) -> bool {
+        let axis = if by.x.abs() > by.y.abs() {
+            Axis::Horizontal
+        } else {
+            Axis::Vertical
+        };
+        // The levels above the column view's current column have no marquee.
+        let above = self.columns_active() && start.x < self.marquee_origin().x;
+        self.marquee_allowed()
+            && !above
+            && super::tagging::carried(cx).is_none()
+            && !self.finger_scrolls(axis)
+    }
+
     /// A left press on item `ix`'s row (`on_name`: on its name). When it lands on the row's blank
     /// space, returns the selection a marquee drawn from there starts from, as one from empty
     /// space does: the selection before the press with Ctrl, nothing without. `None`: the press
     /// is on the item (its icon or a text) or the item was selected already, and may drag it.
+    /// A finger that swiped (#2409) draws one from anywhere on an item that isn't selected.
     pub(super) fn blank_press_base(
         &self,
         ix: usize,
         on_name: bool,
         event: &MouseDownEvent,
         window: &Window,
+        cx: &Context<Self>,
     ) -> Option<Vec<Arc<str>>> {
-        let selected = self
-            .view()
-            .and_then(|v| v.get(ix).map(|e| self.selection.contains(&e.name)))
-            .unwrap_or(false);
-        if selected
-            || is_double_click(event.click_count)
-            || !self.marquee_allowed()
-            || !self.press_on_blank(ix, on_name, event.position, window)
-        {
+        let selected = if self.search.mode {
+            self.hit_ix_selected(ix)
+        } else {
+            self.view()
+                .and_then(|v| v.get(ix).map(|e| self.selection.contains(&e.name)))
+                .unwrap_or(false)
+        };
+        let blank = || {
+            crate::touch_hold::swiped(cx)
+                || self.press_on_blank(ix, on_name, event.position, window)
+        };
+        if selected || is_double_click(event.click_count) || !self.marquee_allowed() || !blank() {
             return None;
         }
         Some(if event.modifiers.control {
@@ -167,12 +203,14 @@ impl Explorer {
         ix: usize,
         position: Point<Pixels>,
         base: Vec<Arc<str>>,
+        toggle: bool,
     ) {
         let offset = self.content_offset();
         self.marquee = Some(Marquee {
             start: position - offset,
             current: position,
             base,
+            toggle,
             dragging: false,
             row: Some(ix),
         });
@@ -344,8 +382,9 @@ impl Explorer {
             point(a.x.max(b.x), a.y.max(b.y)),
         );
         let base = marquee.base.clone();
+        let toggle = marquee.toggle;
         if self.search.mode {
-            self.apply_search_marquee(area, base);
+            self.apply_search_marquee(area, base, toggle);
             return;
         }
         let Some(view) = self.view() else {
@@ -362,13 +401,13 @@ impl Explorer {
             // Grouped rows include headers: map to items and skip the headers.
             self.marquee_rows(area, len, |row| self.item_at_row(row))
         };
-        // The selection before the drag (kept with Ctrl) and the items in the box.
-        self.selection.select_names(
-            base.into_iter().chain(
-                hits.iter()
-                    .filter_map(|&ix| view.get(ix).map(|e| Arc::clone(&e.name))),
-            ),
-        );
+        // The selection before the drag (kept with Ctrl) and the items in the box: added, or with
+        // Ctrl flipped (#1950).
+        let inside = hits
+            .iter()
+            .filter_map(|&ix| view.get(ix).map(|e| Arc::clone(&e.name)));
+        self.selection
+            .select_names(marquee_selection(base, inside, toggle));
         if let Some(&last) = hits.last() {
             self.cursor = Some(last);
             self.selection
@@ -537,10 +576,24 @@ impl Explorer {
             // A new width draws again: the icon grid's columns come from it (#854).
             move |b, window, _| {
                 if bounds.replace(b).size.width != b.size.width {
-                    window.refresh();
+                    crate::redraw::after_this_frame(window);
                 }
+                window.insert_hitbox(b, HitboxBehavior::Normal)
             },
-            move |_, (), window, _| {
+            move |_, hitbox, window, _| {
+                let target = this.clone();
+                window.on_mouse_event(move |e: &TouchDragEvent, phase, window, cx| {
+                    let by = e.position - e.start_position;
+                    // Offered as it goes down too, when it isn't known yet which way it moves.
+                    if phase == DispatchPhase::Bubble
+                        && e.phase == TouchPhase::Started
+                        && by != Point::default()
+                        && hitbox.is_hovered(window)
+                        && target.update(cx, |this, cx| this.takes_finger(e.start_position, by, cx))
+                    {
+                        crate::touch_hold::start_swipe(e, window, cx);
+                    }
+                });
                 if !active {
                     return;
                 }
@@ -582,6 +635,34 @@ impl Explorer {
         }
         out
     }
+}
+
+/// What a marquee selects: the selection before the drag (`base`) plus the names in the box, or
+/// with `toggle` (Ctrl, #1950) `base` with each name in the box flipped. Worked out from `base`
+/// each time, so a name the box leaves goes back to how it was.
+pub(super) fn marquee_selection(
+    base: Vec<Arc<str>>,
+    inside: impl Iterator<Item = Arc<str>>,
+    toggle: bool,
+) -> Vec<Arc<str>> {
+    if !toggle {
+        return base.into_iter().chain(inside).collect();
+    }
+    // In the box's order, as without Ctrl; the sets only answer what is where.
+    let inside: Vec<Arc<str>> = inside.collect();
+    let in_box: std::collections::HashSet<&Arc<str>> = inside.iter().collect();
+    let before: std::collections::HashSet<&Arc<str>> = base.iter().collect();
+    let added: Vec<Arc<str>> = inside
+        .iter()
+        .filter(|name| !before.contains(name))
+        .cloned()
+        .collect();
+    let mut kept: Vec<Arc<str>> = base
+        .into_iter()
+        .filter(|name| !in_box.contains(name))
+        .collect();
+    kept.extend(added);
+    kept
 }
 
 /// The marquee's box from `start` to `end` (relative to the list), cut to the list's `size`: once

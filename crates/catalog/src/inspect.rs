@@ -1,3 +1,7 @@
+// Copyright (C) 2026 hoagio107 (Arke Fork)
+// SPDX-License-Identifier: AGPL-3.0-only
+// Additional terms under section 7 of the license: see NOTICE.
+
 //! Fast media & print inspection helpers (dominant color palette extraction and formatting).
 
 /// Number of quantized RGB555 buckets (`32 × 32 × 32`).

@@ -1,3 +1,7 @@
+// Copyright (C) 2026 Koimsurai
+// SPDX-License-Identifier: AGPL-3.0-only
+// Additional terms under section 7 of the license: see NOTICE.
+
 //! The places that list Arke's languages and can't be made from the list in `arke_lang`, each
 //! checked against it. A new language that one of them lacks is reported by name, here and in
 //! `cargo xtask i18n check`, instead of being found by a user.
@@ -12,8 +16,8 @@
 //!   two Chinese ones, a decision of its own that a new UI language doesn't change. They have to
 //!   be languages of the list.
 //! - **The installer.** Inno Setup has the languages of its own translation files
-//!   (`installer/arke.iss`): English and the Chinese ones. Each is named as a language of the
-//!   list, as its code in lower case without the dash (`zhtw`).
+//!   (`installer/arke.iss`), each added only when this Inno Setup has the file. Each is named as
+//!   a language of the list, as its code in lower case without the dash (`zhtw`, `ptbr`).
 //! - **The Windows Explorer menu words, the access letters of each menu row** are texts, not
 //!   places: they are in `locales/menus.yml` and checked with the menus' table by the app's
 //!   `access_tests`.

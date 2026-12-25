@@ -34,7 +34,7 @@ GPU レンダリング、Rust 製、小さな exe 1 つ。</p>
 | **インストーラー** | [arke-setup.exe](https://github.com/Koimsurai/Arke/releases/latest/download/arke-setup.exe) | [arke-arm64-setup.exe](https://github.com/Koimsurai/Arke/releases/latest/download/arke-arm64-setup.exe) |
 | **ポータブル版** | [arke.exe](https://github.com/Koimsurai/Arke/releases/latest/download/arke.exe) | [arke-arm64.exe](https://github.com/Koimsurai/Arke/releases/latest/download/arke-arm64.exe) |
 
-どちらか迷ったら、ほとんどの PC は x64 です。
+どちらか迷ったら、ほとんどの PC は x64 です。Windows 10 バージョン 1809、Windows Server 2019 以降が必要です。
 
 [すべてのリリース](https://github.com/Koimsurai/Arke/releases) · [Scoop](#インストール) · [Linux プレビュー版](#linux-プレビュー版)
 
@@ -241,5 +241,7 @@ Arke（アルケー）は、ギリシャ神話の虹の女神で神々の使者�
 ## ライセンス
 
 [AGPL-3.0](LICENSE)。サードパーティの通知は [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md) に、依存関係のライセンス全文は [THIRD_PARTY_LICENSES.md](THIRD_PARTY_LICENSES.md) にあります。
+
+Arke はフォークして変更できます。変更版を公開する場合は、著作権表示を残し、変更版であることを明記し、独自の名前とロゴを付けてください。詳しくは [NOTICE](NOTICE) と [TRADEMARK.md](TRADEMARK.md) をご覧ください。
 
 Copyright © 2026 Koimsurai ([NOTICE](NOTICE))

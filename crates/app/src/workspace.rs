@@ -1,3 +1,7 @@
+// Copyright (C) 2026 Koimsurai
+// SPDX-License-Identifier: AGPL-3.0-only
+// Additional terms under section 7 of the license: see NOTICE.
+
 //! Window root view: the frame (title row and sidebar) plus the active tab's panes.
 //!
 //! Layout is a frame with one sheet of paper: the sidebar and top bar are drawn on the frame and the
@@ -40,8 +44,11 @@ mod edit_layout;
 mod events;
 mod follow_rename;
 mod fresh;
+mod full_page;
 mod grain;
+mod highlights_page;
 mod home_page;
+mod kept_search;
 mod locks_modal;
 mod look;
 mod menu_editor;
@@ -51,6 +58,7 @@ mod network_page;
 mod offline_page;
 mod pages;
 mod palette_overlay;
+pub(crate) use palette_overlay::new_tab_label;
 mod panes;
 mod picker_host;
 pub(crate) mod pindrop;
@@ -64,10 +72,14 @@ mod restore;
 mod saved;
 mod session_save;
 mod settings_panel;
+mod shelf_hint;
+mod shelf_tab;
 mod shelf_view;
 mod sidebar;
 mod sidebar_edge;
 pub(crate) mod sidebar_keys;
+mod sides;
+mod status_read;
 mod tab_rename;
 mod tabdrag;
 mod tabghost;
@@ -82,6 +94,7 @@ mod uninstall_page;
 pub(crate) mod update_page;
 mod welcome;
 pub(crate) mod whats_new_page;
+mod workspace_card;
 pub(crate) use follow_rename::{Renames, follow_own_renames, follow_rename_everywhere};
 pub(crate) use home_page::home_on;
 pub(crate) use look::{apply_theme, chosen_accent};
@@ -91,14 +104,14 @@ pub(crate) use report_page::{ReportDraft, ReportNote};
 pub(crate) use settings_panel::SettingsPanel;
 pub(crate) use settings_panel::{OpenSettings, flyout_switch};
 pub(crate) use sidebar::{
-    DraggedPin, leave_drive_everywhere, reload_places_everywhere, reload_remote_everywhere,
-    root_icon,
+    DraggedPin, leave_drive_everywhere, place_icon, reload_places_everywhere,
+    reload_remote_everywhere, root_icon,
 };
 pub(crate) use tabmove::MovedTab;
-// Tests check that tooltips stay hidden while a menu is open.
-#[cfg(test)]
-pub(crate) use tooltips::tooltips_hidden;
-pub(crate) use tooltips::{Tooltip, TooltipBelowExt, tooltip};
+pub(crate) use tooltips::{
+    Tooltip, TooltipBelowExt, below_pointer, tooltip, tooltip_card, tooltip_text, tooltips_hidden,
+    wraps_in_tooltip,
+};
 
 /// The Arke window used last, where folders from other programs open as tabs (#11). gpui has no
 /// window order on Windows (`window_stack` is `None` there), so each window records activation.
@@ -125,22 +138,41 @@ actions!(
         NextTab,
         PrevTab,
         ReopenClosedTab,
+        /// Two panes beside each other, or back to one: the split button (#1960; no key by
+        /// default, nor for the two after it).
+        ToggleSplit,
+        /// Dual pane: the left side goes to the right and the right one to the left (#2055).
+        SwapPanes,
+        /// Dual pane: the other pane opens this one's folder (#2055).
+        SameFolderInOtherPane,
         /// Dual pane: browsing in one side repeats in the other (Ctrl+Shift+S).
         ToggleSyncBrowsing,
         /// Dual pane: mark what differs between the two folders (Ctrl+Shift+D).
         CompareFolders,
         /// Dual pane: select the items the comparison marked, in both panes.
         SelectDifferences,
-        /// The saved workspaces panel.
+        /// The list of the saved workspaces.
         OpenWorkspaces,
         /// Collapses the sidebar to a column of icons, or expands it (Ctrl+B, #91).
         ToggleSidebar,
         /// The welcome page (`workspace/welcome.rs`), again, in a tab of its own.
         OpenSetupGuide,
+        /// "Open folders in Arke", on or off, as the notification area icon's menu has it (#2491).
+        ToggleTakeover,
+        /// Quits Arke, the resident one too, as the same menu does (#2491).
+        Quit,
         /// Shows Home in this tab (#878; no key by default, as in File Explorer).
         GoHome,
         /// Opens the interactive Disk Usage Treemap page for the active folder.
-        OpenDiskUsage
+        OpenDiskUsage,
+        /// Reads the active pane's status line out to a screen reader (#2206; no key by default).
+        ReadStatusLine,
+        /// Opens the shelf in the sidebar, with the keyboard on it (#2203).
+        ShowShelf,
+        /// The shelf's "Copy here", "Move here" and "Clear shelf" (#2203).
+        ShelfCopyHere,
+        ShelfMoveHere,
+        ClearShelf
     ]
 );
 
@@ -150,6 +182,7 @@ pub(crate) fn bind_keys(cx: &mut App) {
     #[cfg(windows)]
     uninstall_page::bind_keys(cx);
     crate::net_dialog::bind_keys(cx);
+    workspace_card::bind_keys(cx);
     crate::archive_password::bind_keys(cx);
     crate::recycle_bin::bind_keys(cx);
     crate::home::bind_keys(cx);
@@ -218,18 +251,17 @@ struct Tab {
     /// One pane normally, two in dual pane.
     panes: Vec<Pane>,
     active_pane: usize,
-    /// Width fraction of the left pane.
-    ratio: f32,
+    /// Tabs on top, the window split: this tab is on the right side (`sides.rs`). Says nothing
+    /// while [`Workspace::sides`] is `None`.
+    right: bool,
+    /// What the panes of a split tab share.
+    pair: sides::Pair,
     /// Pinned tabs sit at the top of the list (always a prefix of `Workspace::tabs`), look
     /// compact, and middle click, "Close other tabs" and "Close all tabs" leave them open.
     pinned: bool,
     /// A pinned tab's own name, shown instead of its folder's and saved with the pin. Only
     /// meaningful while `pinned`; `None` shows the folder's name.
     name: Option<String>,
-    /// Dual pane: synchronized browsing.
-    synced: bool,
-    /// Dual pane: folder comparison is on (the marks live on each pane).
-    compare: Option<saved::CompareState>,
     /// Dual pane put together from two tabs (`panes::Merged`, #1300).
     merged: Option<panes::Merged>,
 }
@@ -262,11 +294,10 @@ impl Tab {
             id: tabdrag::next_tab_id(),
             panes: vec![pane],
             active_pane: 0,
-            ratio: 0.5,
+            right: false,
+            pair: sides::Pair::default(),
             pinned: false,
             name: None,
-            synced: false,
-            compare: None,
             merged: None,
         }
     }
@@ -304,8 +335,8 @@ pub(crate) fn pin_flash(path: &Path) -> Option<u32> {
 struct DraggedTab {
     ix: usize,
     title: SharedString,
-    /// The icon of the drive or server its active side is on.
-    root: Option<crate::assets::Icon>,
+    /// The drive or server its active side is on.
+    root: Option<sidebar::Root>,
 }
 
 impl Render for DraggedTab {
@@ -343,7 +374,7 @@ impl Render for DraggedTab {
             .ui_font()
             .text_size(theme::fs_14())
             .text_color(theme::text())
-            .child(sidebar::folder_or_root(self.root))
+            .child(sidebar::folder_or_root(self.root.as_ref()))
             .child(self.title.clone())
             .children(pin)
             .into_any_element()
@@ -423,6 +454,10 @@ pub(crate) struct Workspace {
     services: Services,
     tabs: Vec<Tab>,
     pub(crate) active: usize,
+    /// Tabs on top, the window split: its two sides, each with tabs of its own (`sides.rs`).
+    sides: Option<sides::Sides>,
+    /// The split tabs taken apart when the tabs moved to the top (`sides.rs`).
+    parted: Option<sides::Parted>,
     /// Recently closed tabs, newest last (Ctrl+Shift+T).
     closed: Vec<tabs::ClosedTab>,
     /// The sidebar's own state: trees, menu, scrolling, keyboard, peek (`sidebar.rs` keeps it).
@@ -456,13 +491,15 @@ pub(crate) struct Workspace {
     pub(crate) palette: PaletteOverlay,
     /// The network sign-in dialog and the archive password dialog (`dialogs.rs` keeps them).
     dialogs: dialogs::Dialogs,
-    /// The Workspaces panel and the saved workspace this window shows (`saved.rs` keeps it).
+    /// The card of a workspace and the saved one this window shows (`saved.rs` keeps it).
     saved: saved::Saved,
     /// The pages open in this window's tabs: Home, Settings, Recycle Bin, What's new
     /// (`pages.rs` keeps them).
     pages: pages::Pages,
     /// What this window does once settings load.
     startup: Startup,
+    /// It starts in two sides once it is where the settings say (`start_split`).
+    split_at_start: bool,
     /// Opened at the default place, before the settings were read: they say where it goes.
     opened_before_settings: bool,
     /// Opened on a folder asked for (on the command line, by another program): a first run's
@@ -482,7 +519,10 @@ pub(crate) struct Workspace {
     /// Where the tabs were drawn last, for a tab dropped here from another window.
     tab_layout: Rc<std::cell::RefCell<tabmove::TabLayoutCache>>,
     /// Tabs on top: the strip's scroll and hover (`tabstrip.rs` keeps it).
-    strip: tabstrip::Strip,
+    /// The strip on top, and the second one while the window has two sides (`StripPart`).
+    strips: [tabstrip::Strip; 2],
+    /// Where the title row was laid out, with the tabs in the title bar.
+    title_cells: tabstrip::TitleCells,
     /// The layout editor while it is open (`edit_layout.rs`).
     edit: Option<edit_layout::Editor>,
     /// Redraws when the shared state the window draws from changes (any window may change it):
@@ -495,6 +535,8 @@ pub(crate) struct Workspace {
     window_title: String,
     /// The active tab's shared preview at the last render (split view with the preview on).
     shared_preview: Option<crate::explorer::SharedPreview>,
+    /// The panes drawn last frame ([`Self::sync_panes`]): one that isn't any more is told so.
+    panes_drawn: Vec<gpui::WeakEntity<Explorer>>,
     /// What the active tab showed last frame, as the place that takes the keyboard there (the
     /// page's, or the list's): when it gives way to another with the keyboard on it, the
     /// keyboard follows ([`Self::keys_follow_content`]).
@@ -520,6 +562,8 @@ pub(crate) struct Workspace {
     start_clock: StartClock,
     /// Open / Save file picker session when this window serves `arke_dialog.dll` (`file_picker.rs`).
     picker: Option<Rc<crate::file_picker::PickSession>>,
+    /// What "Read status line" said last (`status_read.rs`).
+    status_said: status_read::StatusSaid,
 }
 
 impl Workspace {
@@ -532,12 +576,18 @@ impl Workspace {
         }
     }
 
+    /// Reads the places once for every pane of this window.
     pub(crate) fn reload_all_places(&self, cx: &App) {
-        for tab in &self.tabs {
-            for pane in &tab.panes {
-                pane.view.read(cx).reload_places();
-            }
-        }
+        crate::explorer::reload_places_of(self.places_targets(cx));
+    }
+
+    /// Where each pane of this window takes a list of places.
+    pub(crate) fn places_targets(&self, cx: &App) -> Vec<crate::explorer::PlacesTarget> {
+        self.tabs
+            .iter()
+            .flat_map(|tab| &tab.panes)
+            .map(|pane| pane.view.read(cx).places_target())
+            .collect()
     }
 }
 
@@ -558,6 +608,7 @@ impl Workspace {
     ) -> Self {
         // Mode priority: ARKE_THEME (for screenshots and tests), then settings, then system.
         apply_theme(window, cx);
+        crate::window_place::follow_scale(window, cx);
         let appearance =
             cx.observe_window_appearance(window, move |this: &mut Self, window, cx| {
                 this.sync_look(window, cx);
@@ -634,21 +685,34 @@ impl Workspace {
         // On window activation, recheck visible network folders once. No polling; watchers cover the rest.
         let activation = cx.observe_window_activation(window, |this: &mut Self, window, cx| {
             if !window.is_window_active() {
+                // Told after the window taking over was activated: none of Arke's is active
+                // when another program came in front, and the session is saved then (not when
+                // moving between Arke's own windows).
+                if cx.active_window().is_none() {
+                    crate::session_state::save_soon(cx);
+                }
                 return;
             }
             if !this.is_picker() {
                 crate::session::activated(window.window_handle(), cx);
             }
             crate::platform::sys::sync_ui_settings(cx);
+            // A package manager may have upgraded Arke while it ran in the background (#1920).
+            crate::update::landed_while_resident(cx);
             // "Follow Windows" accent: the system color may have just changed.
             this.sync_look(window, cx);
             this.recycle_refresh(cx);
+            // Windows' recent files and Quick Access's pins are read again only when they changed
+            // since they were (`recent_watch.rs`), not at every activation.
+            crate::recent_watch::start(&this.services, cx);
             this.home_refresh(cx);
             // A drive may have come or gone without a notice (#1782).
             crate::drive_check::check(&this.services.shell, cx);
             // A folder pinned to Quick Access in File Explorer shows up in the favorites (#45).
-            let places = this.active_view().read(cx).places.to_vec();
-            crate::quick_access::refresh(&this.services.shell, places, cx);
+            if crate::recent_watch::pins_unread(cx) {
+                let places = this.active_view().read(cx).places.to_vec();
+                crate::quick_access::refresh(&this.services.shell, places, cx);
+            }
             // Another program may have added or deleted files.
             this.refresh_disk_space(cx);
             // Shelf items may have been moved or deleted outside Arke.
@@ -658,10 +722,8 @@ impl Workspace {
             if let Some(global) = crate::global_search::GlobalSearch::global(cx) {
                 global.update(cx, super::global_search::GlobalSearch::recheck_network);
             }
-            if let Some(tab) = this.tabs.get(this.active) {
-                for pane in &tab.panes {
-                    pane.view.read(cx).recheck_network();
-                }
+            for spot in this.shown().spots() {
+                this.view_at(spot).read(cx).recheck_network();
             }
         });
         // Repaint when settings change (pins, favorites, tab layout, ...).
@@ -680,11 +742,16 @@ impl Workspace {
                 | Stores::PREFS
                 | Stores::UPDATE
                 | Stores::ADMIN_PROGRAMS
+                | Stores::DRIVES
                 | Stores::CATALOG,
             cx,
         );
-        // Remember window position and size once moving or resizing settles.
+        // Remember window position and size as they change (in memory, `session_state.rs`).
         let bounds = cx.observe_window_bounds(window, |this: &mut Self, window, cx| {
+            // Before the frame that has no sidebar for the keyboard any more.
+            if this.squeeze_sidebar(window, cx) {
+                this.focus_active(window, cx);
+            }
             this.remember_bounds(window, cx);
         });
         // The sidebar's state is its own; what it asks of the window comes as events.
@@ -696,6 +763,8 @@ impl Workspace {
             services,
             tabs: Vec::new(),
             active: 0,
+            sides: None,
+            parted: None,
             sidebar,
             menu: None,
             sub_menu: None,
@@ -714,6 +783,7 @@ impl Workspace {
             } else {
                 Startup::Done
             },
+            split_at_start: false,
             opened_before_settings: bench.is_none() && !store.read(cx).loaded,
             opened_on_folder: false,
             dividers: Dividers::default(),
@@ -723,12 +793,14 @@ impl Workspace {
             tab_ghost: None,
             tab_drag: tabdrag::TabDrag::default(),
             tab_layout: Rc::default(),
-            strip: tabstrip::Strip::default(),
+            strips: Default::default(),
+            title_cells: tabstrip::TitleCells::default(),
             edit: None,
             _redraw: redraw,
             last_viewport_width: crate::theme::scaled_px(1200.),
             window_title: String::new(),
             shared_preview: None,
+            panes_drawn: Vec::new(),
             content_keys: None,
             _appearance: appearance,
             _activation: activation,
@@ -741,6 +813,7 @@ impl Workspace {
             look_seen: theme::look(),
             start_clock: StartClock::for_window(started_at),
             picker: None,
+            status_said: status_read::StatusSaid::default(),
         };
         let pane = this.make_pane(start_path, bench, started_at, window, cx);
         this.tabs.push(Tab::new(pane));
@@ -776,19 +849,19 @@ impl Workspace {
         self.shared_preview
     }
 
-    /// All panes of the active tab.
+    /// The panes shown: the active tab's, or what each side of the window shows.
     #[cfg(test)]
     pub(crate) fn pane_views(&self) -> Vec<Entity<Explorer>> {
-        self.tabs[self.active]
-            .panes
-            .iter()
-            .map(|p| p.view.clone())
+        self.shown()
+            .spots()
+            .map(|spot| self.view_at(spot).clone())
             .collect()
     }
 
+    /// Which of [`Self::pane_views`] is in use.
     #[cfg(test)]
     pub(crate) fn active_pane(&self) -> usize {
-        self.tabs[self.active].active_pane
+        self.shown().active()
     }
 
     pub(crate) fn active_view(&self) -> &Entity<Explorer> {
@@ -829,7 +902,7 @@ impl Workspace {
         let view = cx.new(|cx| {
             let mut explorer = Explorer::new(services, path, bench, started_at, window, cx);
             if let Some(known) = known {
-                explorer.places = known;
+                explorer.set_places(known);
             }
             if let Some((filter, show_hidden)) = picker_cfg {
                 explorer.set_picker_mode(filter, show_hidden, cx);

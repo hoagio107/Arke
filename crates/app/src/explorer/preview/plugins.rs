@@ -1,3 +1,7 @@
+// Copyright (C) 2026 hoagio107 (Arke Fork)
+// SPDX-License-Identifier: AGPL-3.0-only
+// Additional terms under section 7 of the license: see NOTICE.
+
 //! Open Preview Plugin host for Arke's Preview Panel and Quick Look.
 //!
 //! Optional third-party or companion previewers (such as `arke-design-preview.exe` for PSD, AI,

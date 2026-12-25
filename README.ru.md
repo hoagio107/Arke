@@ -34,7 +34,7 @@
 | **Установщик** | [arke-setup.exe](https://github.com/Koimsurai/Arke/releases/latest/download/arke-setup.exe) | [arke-arm64-setup.exe](https://github.com/Koimsurai/Arke/releases/latest/download/arke-arm64-setup.exe) |
 | **Портативная версия** | [arke.exe](https://github.com/Koimsurai/Arke/releases/latest/download/arke.exe) | [arke-arm64.exe](https://github.com/Koimsurai/Arke/releases/latest/download/arke-arm64.exe) |
 
-Не знаете, что выбрать? Большинство ПК — x64.
+Не знаете, что выбрать? Большинство ПК — x64. Требуется Windows 10 версии 1809, Windows Server 2019 или новее.
 
 [Все релизы](https://github.com/Koimsurai/Arke/releases) · [Scoop](#установка) · [Предварительная версия для Linux](#предварительная-версия-для-linux)
 
@@ -321,5 +321,9 @@ Arke стал приложением недели в [Windows Weekly 1013](https
 [AGPL-3.0](LICENSE). Уведомления о сторонних компонентах находятся в
 [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md), а тексты лицензий зависимостей — в
 [THIRD_PARTY_LICENSES.md](THIRD_PARTY_LICENSES.md).
+
+Вы можете сделать форк Arke и изменить его. Если вы публикуете измененную версию, сохраните
+уведомление об авторских правах, укажите, что она изменена, и дайте ей собственные название и логотип:
+см. [NOTICE](NOTICE) и [TRADEMARK.md](TRADEMARK.md).
 
 Copyright © 2026 Koimsurai ([NOTICE](NOTICE))

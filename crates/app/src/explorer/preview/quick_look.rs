@@ -1,3 +1,7 @@
+// Copyright (C) 2026 Koimsurai
+// SPDX-License-Identifier: AGPL-3.0-only
+// Additional terms under section 7 of the license: see NOTICE.
+
 //! Quick Look: the card over the dimmed window, its title and bottom bars, and its stage, where
 //! images zoom and pan, PDF pages and slides turn, and text reads like an editor.
 
@@ -20,7 +24,9 @@ use super::load::{gzip_summary, shows_pixel_size};
 use super::pane::{
     PANE_IMAGE_RATIO, PreviewEvent, PreviewPane, archive_summary, media_placeholder, preview_icon,
 };
-use super::zoom::{DOC_ZOOM_NORMAL, actual_size, fit_rect, shown_rect};
+use super::zoom::{
+    DOC_ZOOM_NORMAL, actual_size, fit_rect, pinch_notches, shown_rect, visible_part, wheel_notches,
+};
 use super::{PageTurn, PdfView, Preview, PreviewBody};
 use crate::a11y::A11yExt as _;
 use crate::splitter::{DragEnd, Splitter};
@@ -631,6 +637,7 @@ impl PreviewPane {
         let audio = self.audio_shown(preview);
         let hint = |keys: &[&'static str], label: String| {
             div()
+                .h(theme::h_ctx())
                 .flex()
                 .flex_none()
                 .items_center()
@@ -649,33 +656,33 @@ impl PreviewPane {
             .pr(theme::s_8())
             .text_size(theme::fs_12())
             .text_color(theme::text_subtle_raised())
-            .when(width >= look_hints_min_w(), |d| {
-                // Left and Right go to the previous and next item too, unless they turn pages or
-                // seek (below), which they do first.
-                d.child(hint(
-                    if pages || video {
-                        &["↑", "↓"][..]
-                    } else {
-                        &["←", "→", "↑", "↓"][..]
-                    },
-                    t!("preview.ql_key_move").into_owned(),
-                ))
-                .when(pages, |d| {
-                    d.child(hint(&["←", "→"], t!("preview.ql_key_pages").into_owned()))
-                })
-                // A video plays and pauses with K (Space still closes Quick Look) and seeks
-                // with the arrows; only a picture has a fullscreen.
-                .when(video, |d| {
-                    d.child(hint(&["K"], t!("preview.ql_key_play").into_owned()))
-                        .child(hint(&["←", "→"], t!("preview.ql_key_seek").into_owned()))
-                        .when(!audio, |d| {
-                            d.child(hint(&["F"], t!("preview.ql_key_fullscreen").into_owned()))
-                        })
-                })
-                    .child(hint(&["Enter"], t!("menu.open").into_owned()))
-                    .child(hint(&["Esc"], t!("toast.close").into_owned()))
-            })
-            .child(div().flex_1())
+            // One line of hints: those that don't fit, in a language of longer words, wrap below
+            // it and out of sight, so the position beside them always shows.
+            .child(
+                div()
+                    .debug_selector(|| "ql-hints".into())
+                    .flex_1()
+                    .min_w_0()
+                    .h_full()
+                    .flex()
+                    .flex_wrap()
+                    .gap_x(theme::s_16())
+                    .overflow_hidden()
+                    .when(width >= look_hints_min_w(), |d| {
+                        // Pages are turned in a list that goes down, not where items are side by
+                        // side.
+                        let arrows = if video {
+                            Arrows::Seek
+                        } else if pages && !self.props.side_by_side {
+                            Arrows::Turn
+                        } else {
+                            Arrows::Step
+                        };
+                        // Only a picture has a fullscreen.
+                        let hints = look_hints(arrows, pages, video && !audio);
+                        d.children(hints.into_iter().map(|(keys, label)| hint(keys, label)))
+                    }),
+            )
             .child(
                 div()
                     .flex()
@@ -846,6 +853,24 @@ impl PreviewPane {
         canvas(
             |bounds, _, _| bounds,
             move |_, bounds, window, _| {
+                // A pinch on a precision touchpad zooms by what the fingers did (#1921).
+                let pinched = this.clone();
+                window.on_mouse_event(move |e: &gpui::PinchEvent, phase, window, cx| {
+                    if phase != DispatchPhase::Capture || !bounds.contains(&e.position) {
+                        return;
+                    }
+                    let scale = window.scale_factor();
+                    let used = pinched.update(cx, |this, cx| {
+                        if !this.props.look_open {
+                            return false;
+                        }
+                        this.look_zoom_wheel(e.position, pinch_notches(e.delta), scale, cx);
+                        true
+                    });
+                    if used {
+                        cx.stop_propagation();
+                    }
+                });
                 window.on_mouse_event(move |e: &ScrollEvent, phase, window, cx| {
                     if phase != DispatchPhase::Capture || !bounds.contains(&e.position) {
                         return;
@@ -858,7 +883,7 @@ impl PreviewPane {
                             return false;
                         }
                         if e.modifiers.control {
-                            this.look_zoom_wheel(e.position, delta.y / (line * 3.), scale, cx);
+                            this.look_zoom_wheel(e.position, wheel_notches(delta.y, line), scale, cx);
                             return true;
                         }
                         this.look_wheel_pages(delta, cx)
@@ -1123,21 +1148,43 @@ impl PreviewPane {
         let capture = canvas(move |bounds, _, _| view.set(bounds), |_, (), _, _| {})
             .absolute()
             .size_full();
+        // A zoomed-in SVG drawn again at the size shown: the part of it that is there goes over
+        // the picture that stands in, which is left out where the part covers what is visible (its
+        // transparent parts would show the coarse one through).
+        let mut sharp = None;
         let picture = if self.previewer.zoom.on {
+            let zoom = &self.previewer.zoom;
             let content = self.zoomed_size(width, height, window.scale_factor());
-            let source = self
-                .previewer
-                .zoom
-                .full
-                .clone()
-                .unwrap_or_else(|| Arc::clone(image));
-            img(source)
-                .absolute()
-                .left(self.previewer.zoom.pan.x)
-                .top(self.previewer.zoom.pan.y)
-                .w(content.width)
-                .h(content.height)
-                .into_any_element()
+            let source = zoom.full.clone().unwrap_or_else(|| Arc::clone(image));
+            if let Some(drawn) = &zoom.svg.sharp {
+                let at = |part: f32, whole: Pixels| whole * part;
+                sharp = Some(
+                    img(Arc::clone(&drawn.image))
+                        .absolute()
+                        .left(zoom.pan.x + at(drawn.part[0], content.width))
+                        .top(zoom.pan.y + at(drawn.part[1], content.height))
+                        .w(at(drawn.part[2] - drawn.part[0], content.width))
+                        .h(at(drawn.part[3] - drawn.part[1], content.height))
+                        .into_any_element(),
+                );
+            }
+            let visible = visible_part(zoom.pan, content, zoom.view.get().size);
+            if zoom
+                .svg
+                .sharp
+                .as_ref()
+                .is_some_and(|drawn| drawn.covers(visible))
+            {
+                div().into_any_element()
+            } else {
+                img(source)
+                    .absolute()
+                    .left(zoom.pan.x)
+                    .top(zoom.pan.y)
+                    .w(content.width)
+                    .h(content.height)
+                    .into_any_element()
+            }
         } else {
             // Compute the fit rect ourselves; GPUI's img sizes by the image ratio and crops
             // portrait photos.
@@ -1161,6 +1208,7 @@ impl PreviewPane {
             .when(!self.previewer.zoom.on, |d| d.cursor(gpui::CursorStyle::PointingHand))
             .child(capture)
             .child(picture)
+            .children(sharp)
             .on_mouse_down(
                 MouseButton::Left,
                 cx.listener(|this, e: &MouseDownEvent, _, cx| {
@@ -1199,7 +1247,7 @@ impl PreviewPane {
             // make one zoom step.
             .on_scroll(cx.listener(|this, e: &ScrollEvent, window, cx| {
                 let line = crate::theme::scaled_px(20.);
-                let notches = e.delta.pixel_delta(line).y / (line * 3.);
+                let notches = wheel_notches(e.delta.pixel_delta(line).y, line);
                 this.wheel_zoom(e.position, notches, window.scale_factor(), cx);
                 cx.stop_propagation();
             }));
@@ -1425,6 +1473,54 @@ pub(super) fn look_empty(
         }))
         .child(div().mt(theme::s_12()).child(open))
         .into_any_element()
+}
+
+/// What Left and Right do in Quick Look.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Arrows {
+    /// Go to the previous and next item, as Up and Down.
+    Step,
+    /// Turn pages.
+    Turn,
+    /// Seek in a video or a song.
+    Seek,
+}
+
+/// The key hints of the bottom bar: keys, and what they do. `pages`: there are some to turn;
+/// `fullscreen`: a picture that can fill the screen.
+fn look_hints(
+    arrows: Arrows,
+    pages: bool,
+    fullscreen: bool,
+) -> Vec<(&'static [&'static str], String)> {
+    let step: &[&str] = if arrows == Arrows::Step {
+        &["←", "→", "↑", "↓"]
+    } else {
+        &["↑", "↓"]
+    };
+    let mut hints = vec![(step, t!("preview.ql_key_move"))];
+    if pages {
+        let keys: &[&str] = if arrows == Arrows::Turn {
+            &["←", "→", "PgUp", "PgDn"]
+        } else {
+            &["PgUp", "PgDn"]
+        };
+        hints.push((keys, t!("preview.ql_key_pages")));
+    }
+    // A video plays and pauses with K (Space still closes Quick Look).
+    if arrows == Arrows::Seek {
+        hints.push((&["K"], t!("preview.ql_key_play")));
+        hints.push((&["←", "→"], t!("preview.ql_key_seek")));
+    }
+    if fullscreen {
+        hints.push((&["F"], t!("preview.ql_key_fullscreen")));
+    }
+    hints.push((&["Enter"], t!("menu.open")));
+    hints.push((&["Esc"], t!("toast.close")));
+    hints
+        .into_iter()
+        .map(|(keys, label)| (keys, label.into_owned()))
+        .collect()
 }
 
 /// Smallest card width that still shows the key hints next to the position.

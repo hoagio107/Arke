@@ -1,3 +1,7 @@
+// Copyright (C) 2026 Koimsurai
+// SPDX-License-Identifier: AGPL-3.0-only
+// Additional terms under section 7 of the license: see NOTICE.
+
 //! A fake phone for tests (#292, #737): devices and their files in memory, behind the same
 //! [`Portable`] trait the WPD backend implements, so everything above it is tested without a
 //! phone. It behaves as a device does: it refuses what its [`Access`] doesn't allow, announces a
@@ -15,7 +19,7 @@ use parking_lot::Mutex;
 use crate::error::{RemoteError, RemoteResult};
 use crate::hub::TransferSink;
 use crate::mtp::{
-    Access, Device, Object, Portable, WriteFailure, parent_and_name, segments, storage_of,
+    Access, Device, NewFile, Object, Portable, WriteFailure, parent_and_name, segments, storage_of,
 };
 
 /// A file or folder on a fake device.
@@ -138,6 +142,18 @@ struct Fake {
     trip: Option<(u64, Trip)>,
     /// What it won't delete.
     kept: Vec<String>,
+    /// It gives no last-change date for anything it lists.
+    undated: bool,
+}
+
+impl Fake {
+    /// `object`, without its date when the device gives none.
+    fn shown(&self, object: Object) -> Object {
+        Object {
+            modified: object.modified.filter(|_| !self.undated),
+            ..object
+        }
+    }
 }
 
 impl Fake {
@@ -183,6 +199,8 @@ pub struct FakeDevices {
     away: Mutex<Vec<Fake>>,
     /// What the devices were asked to change, in order: "write /a", "move /a -> /b".
     journal: Mutex<Vec<String>>,
+    /// Each file written and the date it was given, in order ([`Self::written_dates`]).
+    dates: Mutex<Vec<(String, Option<SystemTime>)>>,
 }
 
 impl FakeDevices {
@@ -199,7 +217,13 @@ impl FakeDevices {
             access: Access::ALL,
             trip: None,
             kept: Vec::new(),
+            undated: false,
         });
+    }
+
+    /// The device gives no last-change date for anything it lists, as some do.
+    pub fn set_undated(&self, key: &str) {
+        self.change(key, |fake| fake.undated = true);
     }
 
     /// Disconnects the device `key`; it keeps what it holds.
@@ -255,6 +279,11 @@ impl FakeDevices {
         self.journal.lock().clone()
     }
 
+    /// Each file written and the last change it was given (`None`: now), in order.
+    pub fn written_dates(&self) -> Vec<(String, Option<SystemTime>)> {
+        self.dates.lock().clone()
+    }
+
     fn note(&self, line: String) {
         self.journal.lock().push(line);
     }
@@ -304,9 +333,10 @@ impl Portable for FakeDevices {
 
     fn list(&self, device: &str, path: &str) -> RemoteResult<Vec<Object>> {
         self.with(device, |fake| match fake.root.at(path) {
-            Some(Node::Folder(items)) => {
-                Ok(items.iter().map(|(k, v)| Node::object(k, v)).collect())
-            }
+            Some(Node::Folder(items)) => Ok(items
+                .iter()
+                .map(|(k, v)| fake.shown(Node::object(k, v)))
+                .collect()),
             Some(Node::File(_)) => Err(RemoteError::Server("not a folder".into())),
             None => Err(RemoteError::NotFound),
         })
@@ -316,7 +346,7 @@ impl Portable for FakeDevices {
         self.with(device, |fake| {
             let node = fake.root.at(path).ok_or(RemoteError::NotFound)?;
             let name = segments(path).last().copied().unwrap_or_default();
-            Ok(Node::object(name, node))
+            Ok(fake.shown(Node::object(name, node)))
         })
     }
 
@@ -377,10 +407,10 @@ impl Portable for FakeDevices {
         device: &str,
         path: &str,
         reader: &mut dyn Read,
-        len: u64,
+        file: NewFile,
         sink: &dyn TransferSink,
     ) -> Result<u64, WriteFailure> {
-        let _ = len;
+        self.dates.lock().push((path.to_owned(), file.modified));
         let Some((folder, name)) = parent_and_name(path) else {
             return Err(WriteFailure::before(RemoteError::ReadOnly));
         };
@@ -588,6 +618,36 @@ mod tests {
         fn add_bytes(&self, n: u64) {
             self.0.set(self.0.get().saturating_sub(n));
         }
+    }
+
+    /// A file copied onto the phone is dated with its original's last change; one with no file
+    /// behind it, as now.
+    #[test]
+    fn a_copy_on_the_phone_keeps_its_last_change() {
+        let (devices, remotes) = phone();
+        let tmp_dir = tempfile::tempdir().unwrap();
+        let source = tmp_dir.path().join("old.txt");
+        std::fs::write(&source, b"old").unwrap();
+        let then = SystemTime::UNIX_EPOCH + std::time::Duration::from_secs(1_600_000_000);
+        std::fs::File::options()
+            .write(true)
+            .open(&source)
+            .unwrap()
+            .set_modified(then)
+            .unwrap();
+        let mut reader = std::fs::File::open(&source).unwrap();
+        let copy = url(DCIM).join("old.txt");
+        remotes
+            .upload_file(&source, &copy, &mut reader, 3, &NoProgress)
+            .unwrap();
+        upload(&remotes, &url(DCIM).join("new.txt"), b"new").unwrap();
+        assert_eq!(
+            devices.written_dates(),
+            [
+                (at(&copy), Some(then)),
+                (at(&url(DCIM).join("new.txt")), None)
+            ]
+        );
     }
 
     /// Browsing and copying off the phone go through the same calls as any remote location.

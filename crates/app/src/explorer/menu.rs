@@ -1,3 +1,7 @@
+// Copyright (C) 2026 Koimsurai
+// SPDX-License-Identifier: AGPL-3.0-only
+// Additional terms under section 7 of the license: see NOTICE.
+
 //! Context menus: the rows they are made of and the state of an open menu.
 //!
 //! The menu is plain GPUI and draws on the same frame as the right-click, without waiting for
@@ -22,11 +26,13 @@
 //! - `commands.rs`: running what was picked;
 //! - `windows_menu.rs`: the Windows menu under "Show more options" and pinned commands;
 //! - `recall.rs`: its items as they were the last time, drawn until it is read;
+//! - `warmed.rs`: what the menus read ahead of the first right click had;
 //! - `new_types.rs`: the file types under a folder's "New";
 //! - `open_with.rs`: a file's "Open with" submenu and the apps it lists;
 //! - `archive.rs`: compressing and extracting;
 //! - `side.rs`: the menus of folders and files outside the file list (the sidebar, Home, the path
-//!   bar), made as the list's are, and the submenus of the window's own menus.
+//!   bar), made as the list's are, and the submenus of the window's own menus;
+//! - `tags.rs`: "Tags", which puts tags on the items.
 
 use rust_i18n::t;
 use std::cell::RefCell;
@@ -59,21 +65,32 @@ mod recall;
 mod render;
 mod sample;
 mod side;
+mod submenus;
+mod tags;
+#[cfg(any(windows, test))]
+mod warmed;
 mod windows_menu;
 use access::own_access;
 pub(crate) use access::{Cues, assign_access};
 #[cfg(test)]
 use access::{button_key, button_text_access, drawn_text};
-pub(crate) use archive::Archives;
+pub(crate) use archive::{Archives, Pack, Placed};
 pub(super) use keys::SUBMENU_DELAY;
 pub(crate) use parts::ShellMenuEvent;
+#[cfg(test)]
+pub(crate) use parts::forget_absent;
+#[cfg(any(windows, test))]
+pub(crate) use warmed::learn_warmed_menu;
+
 use render::footer_start;
 pub(crate) use render::{
-    access_key_text, access_text, action_label, action_room, submenu_chevron, widest,
+    access_key_text, access_text, action_label, action_name, action_room, icon_row_holds, pin_look,
+    submenu_chevron, widest,
 };
 pub(crate) use sample::sample as menu_sample;
 pub(crate) use sample::{
-    MenuKind, Owner as MenuOwner, Shown, ShownButton, ShownRow, built_layout as menu_built_layout,
+    Inside, MenuKind, Owner as MenuOwner, Shown, ShownButton, ShownRow,
+    built_layout as menu_built_layout, most_buttons,
 };
 pub(crate) use side::{PlaceMenu, SideMenu, SideRow};
 #[cfg(test)]
@@ -173,7 +190,13 @@ pub(crate) enum MenuCommand {
     ExtractAll,
     Cut,
     Copy,
+    /// The empty space's: into the folder shown, with Undo under it.
     Paste,
+    /// A folder's or a place's menu: into that folder. Its own entry in Settings › Context menu,
+    /// as it is built in another place than the empty space's.
+    PasteInto,
+    /// The empty space's, while there are files to paste: a shortcut to each instead.
+    PasteShortcut,
     /// Paste clipboard files as NTFS Hard Links (files on same volume).
     PasteHardLink,
     /// Paste clipboard folders as NTFS Directory Junctions (no admin required).
@@ -217,6 +240,10 @@ pub(crate) enum MenuCommand {
     CopyToPeer,
     /// Split view: move the selection to the other pane's folder (Alt+M).
     MoveToPeer,
+    /// Split view: extract the archives selected into the other pane's folder (#1501).
+    ExtractToPeer,
+    /// Split view: compress the selection into a zip in the other pane's folder (#1501).
+    CompressToPeer,
     /// Use this image as the Arke background.
     SetBackground,
     /// Import this `.json` as an Arke settings backup.
@@ -277,6 +304,8 @@ pub(crate) enum MenuCommand {
     /// A file's "Open with" submenu: open with the nth app Windows offers for its type, as read
     /// when the submenu opened (`explorer/menu/open_with.rs`, #821).
     OpenWithType(usize),
+    /// One of the user's own commands, by its key (`custom_commands.rs`).
+    Custom(&'static str),
     /// Windows menu item read for "Show more options".
     Shell(u32),
     /// Item of one extension's menu, read on its own for a pinned command (its own session).
@@ -318,6 +347,14 @@ pub(crate) enum MenuCommand {
     FreeUpSpace,
     /// Put the targets on the shelf.
     AddToShelf,
+    /// The shelf's list: take the targets off the shelf, as Delete does there.
+    TakeOffShelf,
+    /// "Tags": put this tag on the targets, or take it off when they all have it (#312).
+    ToggleTag(arke_core::tags::TagId),
+    /// "Tags": make the tag typed, on the targets.
+    MakeTag,
+    /// The status row's menu: tags on or off.
+    TurnTags(bool),
     /// Split view, from the pane row's "⋯": synchronized browsing on or off.
     ToggleSync,
     /// Split view, from the pane row's "⋯": compare the two folders, or stop.
@@ -326,10 +363,6 @@ pub(crate) enum MenuCommand {
     CopyText,
     /// The preview's text menu: select all of the text.
     SelectAllText,
-    /// Toggle a color tag on all menu targets.
-    ToggleTag(arke_catalog::store::TagId),
-    /// Open the "Create tag" modal and apply it to the menu targets.
-    NewTag,
     /// Open the "Edit note" modal for the selected item.
     EditNote,
     /// Add all menu targets to an existing manual collection.
@@ -343,8 +376,10 @@ pub(crate) enum MenuCommand {
     /// Inspect which applications currently hold an open lock on the selected item.
     CheckLocks,
     /// A row of the window's that the file list's menus have no command for, by its place among
-    /// the rows given (`side.rs`); the window runs it.
-    Side(usize),
+    /// the rows given (`side.rs`); the window runs it. Its entry of Settings › Context menu
+    /// (`menu_layout::ENTRIES`), when it has one of its own: the row is moved and turned off
+    /// by it, as any other (#2240). `None` for the rows of the window's own menus.
+    Side(usize, Option<&'static str>),
 }
 
 /// An app listed under "Open with": one the user added in Settings › Context menu.
@@ -381,7 +416,7 @@ pub(crate) const fn glyph_for(command: MenuCommand) -> Option<Icon> {
         C::Open => Icon::Open,
         C::OpenInNewTab | C::OpenHitLocationInNewTab => Icon::TabOpen,
         C::OpenInSplit => Icon::Split,
-        C::OpenInNewWindow | C::DropShortcut | C::NewShortcut => Icon::External,
+        C::OpenInNewWindow | C::DropShortcut | C::NewShortcut | C::PasteShortcut => Icon::External,
         C::Cut | C::DropMove | C::MoveToPeer => Icon::Cut,
         C::Copy
         | C::CopyAddress
@@ -389,7 +424,9 @@ pub(crate) const fn glyph_for(command: MenuCommand) -> Option<Icon> {
         | C::CopyToPeer
         | C::CopyText
         | C::FindDuplicates => Icon::Copy,
-        C::Paste | C::PasteHardLink | C::PasteJunction | C::PasteSymlink => Icon::Paste,
+        C::Paste | C::PasteInto | C::PasteHardLink | C::PasteJunction | C::PasteSymlink => {
+            Icon::Paste
+        }
         C::Rename | C::BatchRename | C::EditAddress => Icon::Rename,
         C::Delete | C::DeleteForever | C::ClearHistory | C::DropRecycle | C::DropDelete => {
             Icon::Trash
@@ -399,7 +436,7 @@ pub(crate) const fn glyph_for(command: MenuCommand) -> Option<Icon> {
         C::Undo => Icon::Undo,
         C::Redo => Icon::Redo,
         C::OpenTerminal => Icon::Terminal,
-        C::Compress | C::ExtractAll => Icon::Zip,
+        C::Compress | C::ExtractAll | C::ExtractToPeer | C::CompressToPeer => Icon::Zip,
         C::Refresh => Icon::Refresh,
         C::ViewDetails | C::ToggleRowStripes => Icon::ViewList,
         C::ViewList => Icon::ViewFlow,
@@ -423,20 +460,22 @@ pub(crate) const fn glyph_for(command: MenuCommand) -> Option<Icon> {
         C::ToggleSearchNetwork | C::SearchInFolder => Icon::Search,
         C::FreeUpSpace => Icon::Cloud,
         C::AddToShelf | C::AddToCollection(_) | C::NewCollection => Icon::Shelf,
+        C::TakeOffShelf => Icon::Close,
         C::ToggleSync => Icon::Link,
         C::ToggleCompare => Icon::Compare,
         C::EditNote => Icon::PageLine,
-        C::ToggleTag(_) | C::NewTag => Icon::Accent,
         C::CheckLocks => Icon::Lock,
+        C::Custom(_) => Icon::Bolt,
         _ => return None,
     })
 }
 
-/// Adds icons to Arke's own items; items read from Windows bring their own.
-/// A top-row button whose letter an enabled row of the same menu has keeps no letter: the key only
-/// highlights the row (`access_hit`), so underlining it on the button would promise too much.
-fn drop_shadowed_button_keys(entries: &mut [MenuEntry]) {
-    let rows: Vec<Access> = entries
+/// A button of the icon row whose letter an enabled row of the same menu has keeps no letter: the key
+/// only highlights the row (`access_hit`), so underlining it on the button would promise too much.
+/// Nor does one whose letter another button has: neither would run. Only the buttons `which` picks
+/// give theirs up, to the others and to the ones before them.
+fn drop_shadowed_button_keys(entries: &mut [MenuEntry], which: impl Fn(&MenuItem) -> bool) {
+    let mut taken: Vec<Access> = entries
         .iter()
         .filter_map(|entry| match entry {
             MenuEntry::Item(i) if i.enabled => i.access,
@@ -450,12 +489,16 @@ fn drop_shadowed_button_keys(entries: &mut [MenuEntry]) {
         .collect();
     for entry in entries {
         if let MenuEntry::Actions(items) = entry {
-            for item in items {
-                if item
-                    .access
-                    .is_some_and(|a| rows.iter().any(|r| r.matches(a.key)))
-                {
+            let stay = items.iter().filter(|item| item.enabled && !which(item));
+            taken.extend(stay.filter_map(|item| item.access));
+            for item in items.iter_mut().filter(|item| which(item)) {
+                let Some(access) = item.access else {
+                    continue;
+                };
+                if taken.iter().any(|other| other.matches(access.key)) {
                     item.access = None;
+                } else if item.enabled {
+                    taken.push(access);
                 }
             }
         }
@@ -464,7 +507,7 @@ fn drop_shadowed_button_keys(entries: &mut [MenuEntry]) {
 
 /// The command (`commands.rs`) a menu row does as well as its key does, for the rows whose key the
 /// user can change. The shortcut column shows that key as it is now, or none. A row not here keeps
-/// the key it is built with: one that can't change (Enter opens, Alt+Enter is Properties).
+/// the key it is built with: one that can't change (Enter opens).
 pub(crate) const fn command_id(command: MenuCommand) -> Option<&'static str> {
     use MenuCommand as C;
     Some(match command {
@@ -478,6 +521,7 @@ pub(crate) const fn command_id(command: MenuCommand) -> Option<&'static str> {
         C::ToggleSync => "toggle_sync_browsing",
         C::ToggleCompare => "compare_folders",
         C::Paste => "paste",
+        C::PasteShortcut => "paste_shortcut",
         C::Undo => "undo",
         C::Redo => "redo",
         C::Refresh => "refresh",
@@ -491,7 +535,9 @@ pub(crate) const fn command_id(command: MenuCommand) -> Option<&'static str> {
         C::Cut => "cut",
         C::Copy => "copy",
         C::Rename => "rename",
-        C::Delete => "delete",
+        C::Delete | C::TakeOffShelf => "delete",
+        C::Properties => "properties",
+        C::Custom(key) => key,
         _ => return None,
     })
 }
@@ -524,13 +570,14 @@ pub(crate) fn show_keys(entries: &mut [MenuEntry], cx: &App) {
     }
 }
 
+/// Adds icons to Arke's own items; items read from Windows, and the user's commands, bring their own.
 fn decorate(entries: &mut [MenuEntry]) {
-    drop_shadowed_button_keys(entries);
-    for entry in entries {
+    drop_shadowed_button_keys(entries, |_| true);
+    for entry in submenus::main_rows_mut(entries) {
         match entry {
             MenuEntry::Item(item) if item.icon.is_none() => item.glyph = glyph_for(item.command),
             MenuEntry::Actions(items) => {
-                for item in items {
+                for item in items.iter_mut().filter(|item| item.icon.is_none()) {
                     item.glyph = glyph_for(item.command);
                 }
             }
@@ -564,6 +611,8 @@ pub(crate) struct MenuItem {
     /// Windows menu items: the canonical verb, which says where it comes from (a registry
     /// command's verb, a packaged app's command's `{CLSID}`; most extensions' items have none).
     verb: Option<String>,
+    /// A tag's row: its color. It keeps its bookmark while checked, and has the check at the end.
+    tag: Option<arke_core::tags::TagColor>,
 }
 
 #[derive(Clone)]
@@ -588,8 +637,8 @@ pub(crate) enum MenuEntry {
         /// [`pin_key`]), as for an item (#88).
         pin: Option<String>,
     },
-    /// Row of icon buttons (a folder's new folder, cut, copy, rename, delete) at the bottom, as in
-    /// the Windows 11 menu.
+    /// Row of icon buttons (cut, copy, rename, delete, and what the user put there) at the bottom,
+    /// as in the Windows 11 menu.
     Actions(Vec<MenuItem>),
     Separator,
 }
@@ -607,7 +656,7 @@ impl MenuEntry {
 
     const fn has_mark(&self) -> bool {
         match self {
-            Self::Item(i) => i.icon.is_some() || i.glyph.is_some() || i.checked,
+            Self::Item(i) => i.icon.is_some() || i.glyph.is_some() || i.checked || i.tag.is_some(),
             Self::Submenu { icon, glyph, .. } => icon.is_some() || glyph.is_some(),
             Self::Actions(_) | Self::Separator => false,
         }
@@ -632,6 +681,15 @@ impl MenuEntry {
                 default,
                 icon: i,
             } => {
+                // Named for what it does here (`add_to_start`).
+                let starts = verb
+                    .as_deref()
+                    .is_some_and(|v| v.eq_ignore_ascii_case(crate::shell::PIN_TO_START_VERB));
+                let (label, access) = if starts {
+                    (t!("menu.add_to_start").into_owned(), None)
+                } else {
+                    (label, access)
+                };
                 let mut path = parent.to_vec();
                 path.push(&label);
                 let pin = Some(pin_key(&path));
@@ -651,6 +709,7 @@ impl MenuEntry {
                     danger: false,
                     pin,
                     verb,
+                    tag: None,
                 })
             }
             ShellMenuEntry::Submenu {
@@ -767,6 +826,7 @@ const fn text_row(
         danger: false,
         pin: None,
         verb: None,
+        tag: None,
     }
 }
 
@@ -919,6 +979,8 @@ pub(crate) struct ContextMenu {
     loading_rows: usize,
     /// While `expanded`: the pinned keys last synced, whose rows are drawn at the top instead.
     pinned_keys: Vec<String>,
+    /// Which of two commands of one name each pin is on (`Settings::menu_pin_verbs`).
+    pin_verbs: std::collections::BTreeMap<String, String>,
     /// Expanded for the first time: a strip at the top says the items can be pinned, and the
     /// first pin flashes.
     pin_tip: bool,
@@ -927,9 +989,14 @@ pub(crate) struct ContextMenu {
     /// "More options" ends with the one-time line about its pins; set once it has been shown.
     pin_hint: bool,
     pin_hint_shown: std::cell::Cell<bool>,
-    /// Where the pinned Windows commands are drawn among Arke's rows, before "Show more options"
-    /// (`windows_menu::PinSpot`): one spot right above it unless the layout places them.
-    pin_spots: Vec<windows_menu::PinSpot>,
+    /// Where the pinned Windows commands are drawn among Arke's rows, before "Show more options":
+    /// right above it unless the layout places them.
+    pin_rows: submenus::PinRows,
+    /// The icon row's buttons have no names under them, but one for the one under the pointer or
+    /// the keys: the user put another command among the ones it is built with (#2350).
+    icons_only: bool,
+    /// Pinned commands whose program is not on this PC any more: no button is held for one.
+    absent: Vec<String>,
     /// Single extensions' menus read for pinned commands, by session, while they are held.
     parts: Vec<(u64, Vec<MenuEntry>)>,
     /// Id those were asked for with (the whole menu's request).
@@ -970,11 +1037,14 @@ pub(crate) struct ContextMenu {
     type_apps: Vec<crate::shell::TypeApp>,
     /// Those apps were asked for.
     type_apps_asked: bool,
+    /// What "Tags" needs to know (#312).
+    tags: tags::TagMenu,
     /// Differs per menu open; used as the animation id so only a new menu replays the entrance.
     serial: u64,
-    /// When it was made, and whether its first level was drawn since: for the log (debug), which
-    /// says how long each part of a menu took to come.
-    made: std::time::Instant,
+    /// When it was made and what it got to since, for the log, which says how long each part of
+    /// a menu took to come ([`Timeline`]).
+    timeline: Timeline,
+    /// Whether its first level was drawn.
     drawn: std::cell::Cell<bool>,
     /// Last input was keyboard: when submenu items arrive late, keyboard users get the first item
     /// selected.
@@ -1024,6 +1094,12 @@ pub(crate) struct EarlyMenu {
 }
 
 impl EarlyMenu {
+    /// Whether the Windows menu came back.
+    #[cfg(test)]
+    pub(crate) fn was_read(&self) -> bool {
+        (self.events.iter()).any(|event| matches!(event, ShellMenuEvent::Whole { .. }))
+    }
+
     /// Whether `event` is for this menu's Windows menu or its sources.
     fn wants(&self, event: &ShellMenuEvent) -> bool {
         match event {
@@ -1035,6 +1111,41 @@ impl EarlyMenu {
             }
             _ => false,
         }
+    }
+}
+
+/// The step of a menu's [`Timeline`] when it shows: a menu that never got there (one made on a
+/// right press that became a drag) leaves nothing in the log.
+const SHOWN: &str = "shown";
+
+/// When a menu was asked for (for a right-click, the press) and what it got to since (ms after
+/// that), for the log. Once the menu is gone, one line says it all, so a report of a slow menu
+/// tells where the time went (#1945): from the right press to the menu on screen, and on to the
+/// other programs' items in it. What the menu host and the other programs took is in the lines
+/// before it ("more options", "menu host", "menu extension", "menu packaged command"). For a menu
+/// shown on release, "shown" includes how long the button was held.
+struct Timeline {
+    serial: u64,
+    made: std::time::Instant,
+    steps: RefCell<Vec<(&'static str, u128)>>,
+}
+
+impl Drop for Timeline {
+    fn drop(&mut self) {
+        let steps = self.steps.get_mut();
+        if !steps.iter().any(|(mark, _)| *mark == SHOWN) {
+            return;
+        }
+        let ms = self.made.elapsed().as_millis();
+        let said: Vec<String> = steps
+            .iter()
+            .map(|(mark, ms)| format!("{mark} {ms}"))
+            .collect();
+        log::info!(
+            "menu {}, ms after it was asked for: {}, gone {ms}",
+            self.serial,
+            said.join(", ")
+        );
     }
 }
 
@@ -1053,6 +1164,7 @@ impl ContextMenu {
         if let Some(cx) = list_keys {
             show_keys(&mut entries, cx);
         }
+        let serial = NEXT_MENU.fetch_add(1, Ordering::Relaxed);
         Self {
             position,
             owner: None,
@@ -1079,11 +1191,14 @@ impl ContextMenu {
             inline_len: 0,
             loading_rows: 1,
             pinned_keys: Vec::new(),
+            pin_verbs: std::collections::BTreeMap::new(),
             pin_tip: false,
             pin_flash: false,
             pin_hint: false,
             pin_hint_shown: std::cell::Cell::new(false),
-            pin_spots: Vec::new(),
+            pin_rows: submenus::PinRows::default(),
+            icons_only: false,
+            absent: Vec::new(),
             parts: Vec::new(),
             parts_request: None,
             drop_request: None,
@@ -1101,8 +1216,13 @@ impl ContextMenu {
             moved: std::cell::Cell::new(None),
             type_apps: Vec::new(),
             type_apps_asked: false,
-            serial: NEXT_MENU.fetch_add(1, Ordering::Relaxed),
-            made: std::time::Instant::now(),
+            tags: tags::TagMenu::default(),
+            serial,
+            timeline: Timeline {
+                serial,
+                made: std::time::Instant::now(),
+                steps: RefCell::default(),
+            },
             drawn: std::cell::Cell::new(false),
             keyboard: false,
             cues: Cues::default(),
@@ -1117,14 +1237,20 @@ impl ContextMenu {
         }
     }
 
-    /// Notes in the log (debug) that the menu got to `mark`, and how long after it was made: what
-    /// to look for when a menu is slow, without naming the item it is for.
-    fn mark(&self, mark: &str) {
-        log::debug!(
-            "menu {}: {mark}, {} ms",
-            self.serial,
-            self.made.elapsed().as_millis()
-        );
+    /// Notes that the menu got to `mark`, and how long after it was made: what to look for when a
+    /// menu is slow, without naming the item it is for. In the log at once (debug), and with the
+    /// other steps in one line once the menu is gone ([`Timeline`]).
+    fn mark(&self, mark: &'static str) {
+        let ms = self.timeline.made.elapsed().as_millis();
+        log::debug!("menu {}: {mark}, {ms} ms", self.serial);
+        self.timeline.steps.borrow_mut().push((mark, ms));
+    }
+
+    /// [`Self::mark`], the first time only: for steps checked on every frame.
+    fn mark_once(&self, mark: &'static str) {
+        if !self.timeline.steps.borrow().iter().any(|(m, _)| *m == mark) {
+            self.mark(mark);
+        }
     }
 
     /// The scroll handle of `level`, made on first use.
@@ -1394,6 +1520,18 @@ impl ContextMenu {
                 (text.to_string(), button_key(i.access, self.cues))
             })
             .collect()
+    }
+
+    /// Test helper: whether the icon buttons have no names under them, and each one's name and
+    /// whether it can be pressed.
+    #[cfg(test)]
+    pub(crate) fn icon_buttons_for_test(&self) -> (bool, Vec<(String, bool)>) {
+        let buttons = self.entries.iter().filter_map(|e| match e {
+            MenuEntry::Actions(items) => Some(items),
+            _ => None,
+        });
+        let named = buttons.flatten().map(|i| (i.label.to_string(), i.enabled));
+        (self.icons_only, named.collect())
     }
 
     /// Test helper: where `level` was drawn, and how far it is scrolled.

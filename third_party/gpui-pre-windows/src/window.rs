@@ -45,7 +45,7 @@ impl std::ops::Deref for WindowsWindow {
 pub struct WindowsWindowState {
     pub origin: Cell<Point<Pixels>>,
     pub logical_size: Cell<Size<Pixels>>,
-    pub min_size: Option<Size<Pixels>>,
+    pub min_size: Cell<Option<Size<Pixels>>>,
     pub fullscreen_restore_bounds: Cell<Bounds<Pixels>>,
     pub border_offset: WindowBorderOffset,
     pub appearance: Cell<WindowAppearance>,
@@ -63,6 +63,8 @@ pub struct WindowsWindowState {
     pub(crate) frames: Arc<WindowFrames>,
     pub input_handler: Cell<Option<PlatformInputHandler>>,
     pub ime_enabled: Cell<bool>,
+    /// Arke: the text field whose input handler the window last had (see `update_ime_enabled`).
+    pub ime_field: Cell<Option<FocusId>>,
     pub pending_surrogate: Cell<Option<u16>>,
     pub last_reported_modifiers: Cell<Option<Modifiers>>,
     pub last_reported_capslock: Cell<Option<Capslock>>,
@@ -82,8 +84,13 @@ pub struct WindowsWindowState {
     /// and when a forced render was requested while another draw was in
     /// progress and had to be deferred.
     pub force_render_pending: Cell<bool>,
+    /// Arke: whether the window gave its swap chain back while minimized
+    /// (`release_minimized_surface`).
+    pub(crate) surface_release: SurfaceRelease,
 
     pub click_state: ClickState,
+    /// Arke (#1754): left presses on the title bar (see `handle_nc_mouse_down_msg`).
+    pub(crate) caption_clicks: CaptionClicks,
     pub current_cursor: Cell<Option<HCURSOR>>,
     /// Shared with [`WindowsPlatformState::cursor_visible`].
     pub cursor_visible: Arc<AtomicBool>,
@@ -110,6 +117,8 @@ pub struct WindowsWindowState {
     /// Arke: the window's placement when it went fullscreen, put back when it leaves.
     fullscreen_placement: Cell<Option<WINDOWPLACEMENT>>,
     initial_placement: Cell<Option<WindowOpenStatus>>,
+    /// Arke: the placement `calculate_window_bounds` goes by.
+    last_placement: LastPlacement,
     /// Arke: how a window opened to be shown is shown, once its accessibility adapter exists
     /// (`show_pending`).
     pending_show: Cell<Option<WINDOWPLACEMENT>>,
@@ -145,6 +154,16 @@ pub(crate) struct WindowsWindowInner {
     /// Arke: the part of this popup that takes the mouse, in client pixels; elsewhere it goes to
     /// the window below (see `set_popup_hit_area`). `None`: all of it.
     pub(crate) hit_area: Cell<Option<RECT>>,
+    /// Arke (#1868): the inputs of the resize borders were logged (`note_resize_inputs`).
+    pub(crate) resize_inputs_noted: Cell<bool>,
+    /// Arke (#1868): whether a press on a resize border started the resize loop was logged
+    /// (`handle_resize_press`).
+    pub(crate) resize_press_noted: Cell<bool>,
+    /// Arke (#1868): `WM_ENTERSIZEMOVE` arrived since the last press on a resize border.
+    pub(crate) size_move_entered: Cell<bool>,
+    /// Arke (#1868): the result (`HRESULT`, 0 for success) of the last
+    /// `DwmExtendFrameIntoClientArea` (`update_frame_margins`); `None` before any.
+    pub(crate) frame_margins_result: Cell<Option<i32>>,
 }
 
 impl WindowsWindowState {
@@ -207,12 +226,13 @@ impl WindowsWindowState {
             active: Cell::new(false),
             scale_factor: Cell::new(scale_factor),
             restore_from_minimized: Cell::new(restore_from_minimized),
-            min_size,
+            min_size: Cell::new(min_size),
             callbacks,
             frame_signal: Arc::new(PlatformFrameSignal::new()),
             frames: Arc::new(WindowFrames::new(vsync_wake)),
             input_handler: Cell::new(input_handler),
             ime_enabled: Cell::new(true),
+            ime_field: Cell::new(None),
             pending_surrogate: Cell::new(pending_surrogate),
             last_reported_modifiers: Cell::new(last_reported_modifiers),
             last_reported_capslock: Cell::new(last_reported_capslock),
@@ -221,7 +241,9 @@ impl WindowsWindowState {
             last_visibility: Cell::new(None),
             renderer: RefCell::new(renderer),
             force_render_pending: Cell::new(false),
+            surface_release: SurfaceRelease::default(),
             click_state,
+            caption_clicks: CaptionClicks::default(),
             current_cursor: Cell::new(current_cursor),
             cursor_visible,
             nc_button_pressed: Cell::new(nc_button_pressed),
@@ -232,6 +254,7 @@ impl WindowsWindowState {
             fullscreen: Cell::new(fullscreen),
             fullscreen_placement: Cell::new(None),
             initial_placement: Cell::new(initial_placement),
+            last_placement: LastPlacement::default(),
             pending_show: Cell::new(None),
             hwnd,
             invalidate_devices,
@@ -260,20 +283,7 @@ impl WindowsWindowState {
 
     // Calculate the bounds used for saving and whether the window is maximized.
     fn calculate_window_bounds(&self) -> (Bounds<Pixels>, bool) {
-        let placement = unsafe {
-            let mut placement = WINDOWPLACEMENT {
-                length: std::mem::size_of::<WINDOWPLACEMENT>() as u32,
-                ..Default::default()
-            };
-            // A window being destroyed has no placement any more: only a live one is worth an
-            // error in the log (Arke: these filled the log on every close).
-            if GetWindowPlacement(self.hwnd, &mut placement).is_err()
-                && IsWindow(Some(self.hwnd)).as_bool()
-            {
-                log::error!("failed to get window placement");
-            }
-            placement
-        };
+        let placement = self.last_placement.read(self.hwnd);
         (
             calculate_client_rect(
                 placement.rcNormalPosition,
@@ -355,7 +365,42 @@ impl WindowsWindowInner {
             own_system_menu: context.own_system_menu,
             mouse_passthrough: Cell::new(false),
             hit_area: Cell::new(None),
+            resize_inputs_noted: Cell::new(false),
+            resize_press_noted: Cell::new(false),
+            size_move_entered: Cell::new(false),
+            frame_margins_result: Cell::new(None),
         }))
+    }
+
+    /// Arke: lets go of what ties the window to other parts of the system, while the window still
+    /// exists (`WM_DESTROY`, after the app's close handlers): its accessibility adapter (a screen
+    /// reader asking from then on gets Windows' default answer), Direct Manipulation (stopped,
+    /// its handler removed, deactivated for the window) and the renderer's composition and swap
+    /// chains. Upstream let them all go only as the window's state was dropped, in the task that
+    /// destroys the window (`WindowsWindow::drop`), when it was already gone; closing Arke's last
+    /// window then froze it now and then (#1409), in that task, and the log couldn't say in what.
+    /// Each is a named step (`close_steps.rs`); what is left goes with the state.
+    pub(crate) fn release_window_resources(&self, steps: &mut CloseSteps) {
+        steps.run(&crate::ui_activity::CLOSE_ACCESSIBILITY, || {
+            // Borrowed only while a screen reader's request is answered, never across this message;
+            // left to the drop if it were.
+            let adapter = self
+                .state
+                .a11y
+                .try_borrow_mut()
+                .ok()
+                .and_then(|mut a11y| a11y.take());
+            drop(adapter);
+        });
+        steps.run(&crate::ui_activity::CLOSE_DIRECT_MANIPULATION, || {
+            self.state.direct_manipulation.release()
+        });
+        steps.run(&crate::ui_activity::CLOSE_RENDERER, || {
+            // Borrowed only while a frame draws, which a destroyed window doesn't.
+            if let Ok(mut renderer) = self.state.renderer.try_borrow_mut() {
+                renderer.release_window_resources();
+            }
+        });
     }
 
     fn toggle_fullscreen(self: &Rc<Self>) {
@@ -659,7 +704,12 @@ impl WindowsWindow {
 
             (dwexstyle, dwstyle)
         };
-        if !disable_direct_composition {
+        // Arke (#1868): not where it would keep the mouse from the frame a window is resized by.
+        let resized_by_frame =
+            popup.is_none() && params.kind != WindowKind::PopUp && params.is_resizable;
+        if !disable_direct_composition
+            && !(resized_by_frame && frame_needs_redirection_bitmap(windows_build_number()))
+        {
             dwexstyle |= WS_EX_NOREDIRECTIONBITMAP;
         }
 
@@ -844,11 +894,21 @@ impl Drop for WindowsWindow {
             .spawn(async move {
                 this.dialog_owner.when_idle().await;
                 let handle = this.hwnd;
-                if !unsafe { IsWindow(Some(handle)) }.as_bool() {
-                    return;
+                if unsafe { IsWindow(Some(handle)) }.as_bool() {
+                    // Arke (#1409): named for the stall log, as are the steps of `WM_DESTROY`,
+                    // which revokes the drop target and lets the window's resources go
+                    // (`handle_destroy_msg`). The messages it sends mark the thread idle as they
+                    // return.
+                    let _step =
+                        crate::ui_activity::event(&crate::ui_activity::CLOSE_DESTROY_WINDOW);
+                    unsafe { DestroyWindow(handle).log_err() };
                 }
-                // Arke: `WM_DESTROY` revokes the drop target (`handle_destroy_msg`).
-                unsafe { DestroyWindow(handle).log_err() };
+                // Arke (#1409): the window's state is usually let go here, its last reference.
+                // A window closed from its title bar was destroyed before this task ran; this
+                // used to be where all of it went, after the window was gone (now in
+                // `WM_DESTROY`, see `release_window_resources`).
+                let _step = crate::ui_activity::event(&crate::ui_activity::CLOSE_REST);
+                drop(this);
             })
             .detach();
     }
@@ -1153,6 +1213,10 @@ impl PlatformWindow for WindowsWindow {
             .ok();
     }
 
+    fn set_min_size(&self, min: Size<Pixels>) {
+        self.state.min_size.set(Some(min));
+    }
+
     fn set_background_appearance(&self, background_appearance: WindowBackgroundAppearance) {
         self.state.background_appearance.set(background_appearance);
         let hwnd = self.0.hwnd;
@@ -1380,12 +1444,8 @@ impl PlatformWindow for WindowsWindow {
     }
 
     fn update_ime_position(&self, bounds: Bounds<Pixels>) {
-        let scale_factor = self.state.scale_factor.get();
-        let caret_position = POINT {
-            x: (bounds.origin.x.as_f32() * scale_factor) as i32,
-            y: (bounds.origin.y.as_f32() * scale_factor) as i32
-                + ((bounds.size.height.as_f32() * scale_factor) as i32 / 2),
-        };
+        // Arke: the same point as at the start of a composition (`events.rs`).
+        let caret_position = crate::events::ime_caret_point(bounds, self.state.scale_factor.get());
 
         self.0.update_ime_position(self.0.hwnd, caret_position);
     }
@@ -1854,6 +1914,98 @@ impl ClickState {
             && diff.x.0.abs() <= self.double_click_spatial_tolerance_width.get()
             && diff.y.0.abs() <= self.double_click_spatial_tolerance_height.get()
     }
+
+    /// Arke (#1754): the system's double-click time and rectangle, as last read (they follow
+    /// `system_update`), for the title bar's own count ([`CaptionClicks`]).
+    pub(crate) fn system_rule(&self) -> DoubleClickRule {
+        DoubleClickRule {
+            interval_ms: u32::try_from(self.double_click_interval.get().as_millis())
+                .unwrap_or(u32::MAX),
+            width: self.double_click_spatial_tolerance_width.get(),
+            height: self.double_click_spatial_tolerance_height.get(),
+        }
+    }
+}
+
+/// Arke (#1754): what makes two presses a double click to the system: the second comes less than
+/// `interval_ms` after the first (by their message times), inside a `width` by `height` rectangle
+/// centered on it (`GetDoubleClickTime`, `SM_CXDOUBLECLK`, `SM_CYDOUBLECLK`).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) struct DoubleClickRule {
+    pub interval_ms: u32,
+    pub width: i32,
+    pub height: i32,
+}
+
+/// Arke (#1754): what a left press on the title bar (`HTCAPTION`) is.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum CaptionPress {
+    /// A single press, which may start a double click: the system's move loop gets it.
+    Single,
+    /// The second press of a double click, which the system reported as one
+    /// (`WM_NCLBUTTONDBLCLK`): it maximizes or restores the window.
+    Double,
+    /// The second press of a double click by the system's own rule ([`DoubleClickRule`]) that
+    /// the system reported as a single press (`WM_NCLBUTTONDOWN`). Seen with a double click a
+    /// program sends with `SendInput` (both presses and releases in one batch, no time between
+    /// them, no move): left to the system it started the move loop instead, and the window
+    /// wasn't maximized. Arke takes it as the double click it is.
+    Missed,
+}
+
+/// Arke (#1754): the left presses on the title bar, so a double click there that the system
+/// reported as two single presses is still one ([`CaptionPress::Missed`]).
+#[derive(Debug, Default)]
+pub(crate) struct CaptionClicks {
+    /// The last press that may start a double click: its message time and point on the screen.
+    last: Cell<Option<(u32, POINT)>>,
+}
+
+impl CaptionClicks {
+    /// A left press on the title bar at `at` (screen pixels) with message time `time`;
+    /// `reported_double` when the system sent it as `WM_NCLBUTTONDBLCLK`. As the system does, the
+    /// press after a double click starts over.
+    pub(crate) fn press(
+        &self,
+        reported_double: bool,
+        time: u32,
+        at: POINT,
+        rule: DoubleClickRule,
+    ) -> CaptionPress {
+        let last = self.last.take();
+        if reported_double {
+            return CaptionPress::Double;
+        }
+        if last.is_some_and(|last| pairs(last, (time, at), rule)) {
+            return CaptionPress::Missed;
+        }
+        self.last.set(Some((time, at)));
+        CaptionPress::Single
+    }
+
+    /// A left press in the client area at `at` with message time `time`. Returns whether it is
+    /// the second press of a double click begun on the title bar: the system's hit test found
+    /// the client area there this time, and the app is asked what is there. Either way no double
+    /// click on the title bar goes on from it.
+    pub(crate) fn press_in_client(&self, time: u32, at: POINT, rule: DoubleClickRule) -> bool {
+        self.last
+            .take()
+            .is_some_and(|last| pairs(last, (time, at), rule))
+    }
+
+    /// A left press on the frame or a caption button: no double click on the title bar goes on.
+    pub(crate) fn forget(&self) {
+        self.last.set(None);
+    }
+}
+
+/// Whether the press `second` (message time, screen point) makes a double click with `first`
+/// under `rule`. Message times wrap around after 49.7 days.
+fn pairs(first: (u32, POINT), second: (u32, POINT), rule: DoubleClickRule) -> bool {
+    let ((then, from), (now, to)) = (first, second);
+    now.wrapping_sub(then) < rule.interval_ms
+        && (to.x - from.x).abs() <= rule.width / 2
+        && (to.y - from.y).abs() <= rule.height / 2
 }
 
 #[derive(Copy, Clone)]
@@ -2139,6 +2291,67 @@ pub fn set_popup_hit_area(hwnd: isize, area: Option<(i32, i32, i32, i32)>) {
     }
 }
 
+/// Arke: if window `hwnd` (one of this process's GPUI windows) is minimized, gives back what its
+/// swap chain holds: the buffers shrink to one pixel and the depth buffer goes
+/// (`DirectXRenderer::release_surface`). For a 2560x1600 window that is about 50 MB, which on a
+/// GPU that shares system memory is the process's own. Restoring the window gives the swap chain
+/// its size again and draws the first frame in full (`handle_size_msg`), which costs a
+/// `ResizeBuffers` and a frame without cached views: meant for when the system is short of
+/// memory, not for every minimize. Whether the swap chain was given back now (not when the window
+/// isn't minimized, already gave it back, or is drawing). UI thread.
+pub fn release_minimized_surface(hwnd: isize) -> bool {
+    let hwnd = HWND(hwnd as _);
+    let Some(window) = window_from_hwnd(hwnd) else {
+        return false;
+    };
+    let minimized = unsafe { IsIconic(hwnd) }.as_bool();
+    if !window.state.surface_release.may_release(minimized) {
+        return false;
+    }
+    let Ok(mut renderer) = window.state.renderer.try_borrow_mut() else {
+        return false;
+    };
+    if let Err(error) = renderer.release_surface() {
+        // As a failed resize before a frame (`draw`): the devices are made again, at this size.
+        log::error!("Failed to shrink a minimized window's swap chain, invalidating devices: {error}");
+        window
+            .state
+            .invalidate_devices
+            .store(true, std::sync::atomic::Ordering::Release);
+        window.state.frames.wake();
+    }
+    drop(renderer);
+    // Even after a failure: the swap chain may have been resized before it, and the restore then
+    // gives it the window's size either way.
+    window.state.surface_release.released();
+    true
+}
+
+/// Arke: whether a minimized window gave its swap chain back ([`release_minimized_surface`]), so
+/// that restoring it makes the swap chain again at the window's size.
+#[derive(Default)]
+pub(crate) struct SurfaceRelease(Cell<bool>);
+
+impl SurfaceRelease {
+    /// Whether a window that is `minimized` or not may give its swap chain back now: only a
+    /// minimized one, and once until it is restored.
+    fn may_release(&self, minimized: bool) -> bool {
+        minimized && !self.0.get()
+    }
+
+    /// The swap chain was given back.
+    fn released(&self) {
+        self.0.set(true);
+    }
+
+    /// The window is shown at its size again: whether its swap chain was given back meanwhile, so
+    /// it is to take the window's size and the first frame is to be drawn in full. Once per
+    /// release.
+    pub(crate) fn take_on_restore(&self) -> bool {
+        self.0.replace(false)
+    }
+}
+
 thread_local! {
     /// Arke: an OLE drag started from inside GPUI's event dispatch is running on this thread.
     static IN_MODAL_DRAG: Cell<bool> = const { Cell::new(false) };
@@ -2151,6 +2364,12 @@ thread_local! {
 /// test answers without asking; nothing during a drag is a title bar or a caption button.
 pub fn begin_modal_drag() -> ModalDragGuard {
     IN_MODAL_DRAG.with(|d| d.set(true));
+    // A finger drags with the mouse pointer under it and its left button held: Windows' loop
+    // follows those and reads no finger (#1621).
+    if let Some(at) = crate::touch_contact() {
+        crate::nudge_cursor_to(at);
+        crate::hold_button(true);
+    }
     // The loop waits for the mouse, which may be over another program the whole time: the UI
     // thread is answering, not stuck in the message that started the drag (see `ui_activity.rs`).
     crate::ui_activity::idle();
@@ -2164,6 +2383,7 @@ pub struct ModalDragGuard(());
 impl Drop for ModalDragGuard {
     fn drop(&mut self) {
         IN_MODAL_DRAG.with(|d| d.set(false));
+        crate::hold_button(false);
     }
 }
 
@@ -2191,10 +2411,15 @@ impl Drop for DispatchingInput {
     }
 }
 
+/// Whether Windows' modal drag loop of a drag out runs on this thread.
+pub(crate) fn in_modal_drag_loop() -> bool {
+    IN_MODAL_DRAG.with(Cell::get)
+}
+
 /// Whether asking the app for a hit test now could only fail: in Windows' modal drag loop, or
 /// inside an input callback.
 pub(crate) fn in_modal_drag() -> bool {
-    IN_MODAL_DRAG.with(Cell::get) || DISPATCHING_INPUT.with(Cell::get) > 0
+    in_modal_drag_loop() || DISPATCHING_INPUT.with(Cell::get) > 0
 }
 
 pub(crate) fn window_from_hwnd(hwnd: HWND) -> Option<Rc<WindowsWindowInner>> {
@@ -2445,6 +2670,29 @@ fn set_non_rude_hwnd(hwnd: HWND, non_rude: bool) {
     }
 }
 
+/// Arke (#1754): a window's placement as it was last read. A window closed from its title bar is
+/// already destroyed when the app hears that it is no longer the active one, and that asks for its
+/// bounds. Upstream answered with an empty rectangle at the top left of the screen, and an app
+/// that saves `window_bounds` as it changes opened its next window there.
+#[derive(Default)]
+struct LastPlacement(Cell<WINDOWPLACEMENT>);
+
+impl LastPlacement {
+    fn read(&self, hwnd: HWND) -> WINDOWPLACEMENT {
+        let mut placement = WINDOWPLACEMENT {
+            length: std::mem::size_of::<WINDOWPLACEMENT>() as u32,
+            ..Default::default()
+        };
+        if unsafe { GetWindowPlacement(hwnd, &mut placement) }.is_ok() {
+            self.0.set(placement);
+        } else if unsafe { IsWindow(Some(hwnd)) }.as_bool() {
+            // A destroyed window has no placement: only a live one is worth an error in the log.
+            log::error!("failed to get window placement");
+        }
+        self.0.get()
+    }
+}
+
 /// Arke: whether a window placed so is maximized, or is minimized and was maximized before.
 /// Upstream took a minimized one for a window at its restored bounds, so an app that saves
 /// `window_bounds` as it changes lost the maximized state on minimizing.
@@ -2456,9 +2704,13 @@ fn comes_back_maximized(placement: &WINDOWPLACEMENT) -> bool {
 
 #[cfg(test)]
 mod tests {
-    use super::{ClickState, comes_back_maximized};
+    use super::{
+        CaptionClicks, CaptionPress, ClickState, DoubleClickRule, LastPlacement, SurfaceRelease,
+        comes_back_maximized,
+    };
     use gpui::{DevicePixels, MouseButton, point};
     use std::time::Duration;
+    use windows::Win32::Foundation::POINT;
     use windows::Win32::UI::WindowsAndMessaging::{
         SHOW_WINDOW_CMD, SW_SHOWMAXIMIZED, SW_SHOWMINIMIZED, SW_SHOWNORMAL, WINDOWPLACEMENT,
         WINDOWPLACEMENT_FLAGS, WPF_RESTORETOMAXIMIZED,
@@ -2480,6 +2732,59 @@ mod tests {
         assert!(!placed(SW_SHOWNORMAL, none));
         // Only says something about a minimized window.
         assert!(!placed(SW_SHOWNORMAL, WPF_RESTORETOMAXIMIZED));
+    }
+
+    // Arke (#1754): asked for its bounds once it is gone, a window says where it was.
+    #[test]
+    fn a_destroyed_window_keeps_its_last_placement() -> windows::core::Result<()> {
+        use windows::Win32::UI::WindowsAndMessaging::{
+            CreateWindowExW, DestroyWindow, MoveWindow, WINDOW_EX_STYLE, WS_OVERLAPPED,
+        };
+        let hwnd = unsafe {
+            CreateWindowExW(
+                WINDOW_EX_STYLE(0),
+                windows::core::w!("STATIC"),
+                None,
+                WS_OVERLAPPED,
+                10,
+                20,
+                300,
+                200,
+                None,
+                None,
+                None,
+                None,
+            )
+        }?;
+        let last = LastPlacement::default();
+        let at_first = last.read(hwnd).rcNormalPosition;
+        unsafe { MoveWindow(hwnd, 60, 80, 500, 400, false) }?;
+        let moved = last.read(hwnd).rcNormalPosition;
+        assert_ne!(moved, at_first, "a live window is asked each time");
+        let size = (moved.right - moved.left, moved.bottom - moved.top);
+        assert_eq!(size, (500, 400));
+
+        unsafe { DestroyWindow(hwnd) }?;
+        assert_eq!(last.read(hwnd).rcNormalPosition, moved);
+        Ok(())
+    }
+
+    // Arke: a minimized window gives its swap chain back once, and only its restore after that
+    // makes it again (`release_minimized_surface`, `handle_size_msg`).
+    #[test]
+    fn a_minimized_window_gives_its_swap_chain_back_once_until_restored() {
+        let release = SurfaceRelease::default();
+        assert!(!release.may_release(false), "a window on screen keeps it");
+        assert!(!release.take_on_restore(), "a plain restore resizes nothing");
+
+        assert!(release.may_release(true));
+        release.released();
+        assert!(!release.may_release(true), "already given back");
+        assert!(release.take_on_restore(), "the restore makes it again");
+        assert!(!release.take_on_restore(), "once");
+
+        // Minimized again after the restore: it may go again.
+        assert!(release.may_release(true));
     }
 
     #[test]
@@ -2507,6 +2812,132 @@ mod tests {
         assert_eq!(
             state.update(MouseButton::Left, point(DevicePixels(0), DevicePixels(0))),
             1
+        );
+    }
+
+    // Arke (#1754): a double click a program sends (`SendInput`, as AutoHotkey's `Click 2`) has
+    // both presses at the same point with no time between them, and no move. That is a double
+    // click, then a triple one, as for presses made by hand.
+    #[test]
+    fn a_sent_double_click_with_no_time_between_counts() {
+        let state = ClickState::new();
+        let at = point(DevicePixels(40), DevicePixels(12));
+        // Longer after any earlier press than a double click takes.
+        let interval = state.double_click_interval.get();
+        state.last_click.update(|it| it - interval);
+        assert_eq!(state.update(MouseButton::Left, at), 1);
+        assert_eq!(state.update(MouseButton::Left, at), 2);
+        assert_eq!(state.update(MouseButton::Left, at), 3);
+        // Another button starts again.
+        assert_eq!(state.update(MouseButton::Middle, at), 1);
+    }
+
+    /// Windows' defaults: 500 ms, a 4 by 4 pixel rectangle.
+    const RULE: DoubleClickRule = DoubleClickRule {
+        interval_ms: 500,
+        width: 4,
+        height: 4,
+    };
+
+    fn at(x: i32, y: i32) -> POINT {
+        POINT { x, y }
+    }
+
+    // Arke (#1754): AutoHotkey's `Click 2` on the title bar: down, up, down, up in one
+    // `SendInput`, all with the same message time and no move between. The releases never reach
+    // the count (the move loop keeps the first). The system reported both presses as single
+    // ones; the second is a double click by the system's own rule.
+    #[test]
+    fn a_sent_double_click_on_the_title_bar_is_one() {
+        let clicks = CaptionClicks::default();
+        let time = 1_000_000;
+        assert_eq!(
+            clicks.press(false, time, at(900, 20), RULE),
+            CaptionPress::Single
+        );
+        assert_eq!(
+            clicks.press(false, time, at(900, 20), RULE),
+            CaptionPress::Missed
+        );
+        // A third press starts over, as the system does after a double click.
+        assert_eq!(
+            clicks.press(false, time, at(900, 20), RULE),
+            CaptionPress::Single
+        );
+        assert_eq!(
+            clicks.press(false, time, at(900, 20), RULE),
+            CaptionPress::Missed,
+            "a second batch is a double click again"
+        );
+    }
+
+    // A double click by hand: the system reports the second press as one, and nothing is added.
+    #[test]
+    fn the_systems_double_click_on_the_title_bar_stays_its_own() {
+        let clicks = CaptionClicks::default();
+        assert_eq!(
+            clicks.press(false, 10_000, at(900, 20), RULE),
+            CaptionPress::Single
+        );
+        assert_eq!(
+            clicks.press(true, 10_090, at(901, 20), RULE),
+            CaptionPress::Double
+        );
+        assert_eq!(
+            clicks.press(false, 10_200, at(901, 20), RULE),
+            CaptionPress::Single,
+            "a third press starts over"
+        );
+    }
+
+    #[test]
+    fn presses_too_late_or_too_far_apart_are_single() {
+        let clicks = CaptionClicks::default();
+        clicks.press(false, 10_000, at(900, 20), RULE);
+        assert_eq!(
+            clicks.press(false, 10_500, at(900, 20), RULE),
+            CaptionPress::Single,
+            "the double-click time has passed"
+        );
+        assert_eq!(
+            clicks.press(false, 10_600, at(903, 20), RULE),
+            CaptionPress::Single,
+            "outside the double-click rectangle"
+        );
+        assert_eq!(
+            clicks.press(false, 10_700, at(905, 22), RULE),
+            CaptionPress::Missed,
+            "inside it: half its width and height either way"
+        );
+        // Message times wrap around after 49.7 days.
+        clicks.press(false, u32::MAX - 10, at(0, 0), RULE);
+        assert_eq!(
+            clicks.press(false, 20, at(0, 0), RULE),
+            CaptionPress::Missed
+        );
+    }
+
+    // The second press found in the client area (the system's hit test couldn't ask the app) is
+    // told apart, once; a press on a caption button or the frame ends the pair.
+    #[test]
+    fn a_pair_ends_anywhere_else() {
+        let clicks = CaptionClicks::default();
+        clicks.press(false, 10_000, at(900, 20), RULE);
+        assert!(clicks.press_in_client(10_000, at(900, 20), RULE));
+        assert!(!clicks.press_in_client(10_000, at(900, 20), RULE), "once");
+        assert_eq!(
+            clicks.press(false, 10_000, at(900, 20), RULE),
+            CaptionPress::Single
+        );
+        assert!(
+            !clicks.press_in_client(10_000, at(200, 300), RULE),
+            "a press elsewhere in the client area"
+        );
+        clicks.press(false, 10_000, at(900, 20), RULE);
+        clicks.forget();
+        assert_eq!(
+            clicks.press(false, 10_000, at(900, 20), RULE),
+            CaptionPress::Single
         );
     }
 

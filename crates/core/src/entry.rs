@@ -1,3 +1,7 @@
+// Copyright (C) 2026 Koimsurai
+// SPDX-License-Identifier: AGPL-3.0-only
+// Additional terms under section 7 of the license: see NOTICE.
+
 //! Directory entries ([`Entry`]) and the process-wide rules for which ones count as hidden.
 
 use std::path::PathBuf;
@@ -19,6 +23,9 @@ pub struct Entry {
     pub modified: Option<SystemTime>,
     /// Creation time. Comes with the listing; other sources (search results) may not have it.
     pub created: Option<SystemTime>,
+    /// When anything about the item last changed, its name, place and times included; `None`
+    /// where the listing doesn't say (servers, search results). See [`Self::last_changed`].
+    pub changed: Option<SystemTime>,
     /// Windows `FILE_ATTRIBUTE_*` bits; 0 on other platforms.
     pub attributes: u32,
     /// Unix `st_mode`, file type bits included, so a file whose permissions are all off still has
@@ -82,6 +89,8 @@ const FILE_ATTRIBUTE_RECALL_ON_OPEN: u32 = 0x4_0000;
 const FILE_ATTRIBUTE_RECALL_ON_DATA_ACCESS: u32 = 0x40_0000;
 /// Cloud file pinned with "Always keep on this device".
 const FILE_ATTRIBUTE_PINNED: u32 = 0x8_0000;
+/// Cloud file set to "Free up space" (kept online-only).
+const FILE_ATTRIBUTE_UNPINNED: u32 = 0x10_0000;
 /// Has a reparse point. Cloud Files placeholders are reparse points with a cloud tag, so a plain
 /// file without one inside a sync root hasn't been taken over by the sync client yet.
 const FILE_ATTRIBUTE_REPARSE_POINT: u32 = 0x400;
@@ -149,6 +158,7 @@ impl Entry {
             size,
             modified,
             created: None,
+            changed: None,
             attributes,
             mode: 0,
             collation: OnceLock::new(),
@@ -191,6 +201,7 @@ impl Entry {
     pub fn renamed(&self, name: &str) -> Self {
         Self {
             created: self.created,
+            changed: self.changed,
             ..Self::new(name, self.kind, self.size, self.modified, self.attributes)
         }
     }
@@ -200,6 +211,20 @@ impl Entry {
     pub const fn with_created(mut self, created: Option<SystemTime>) -> Self {
         self.created = created;
         self
+    }
+
+    /// The same entry with the time of its last change ([`Self::changed`]).
+    #[must_use]
+    pub const fn with_changed(mut self, changed: Option<SystemTime>) -> Self {
+        self.changed = changed;
+        self
+    }
+
+    /// When the item last changed or came here, as well as the listing tells. A copy keeps the
+    /// modified date of what it was made from, so that date alone says nothing of when a file
+    /// came; where the listing has no time for every change, the creation date does for a copy.
+    pub fn last_changed(&self) -> Option<SystemTime> {
+        self.changed.or_else(|| self.modified.max(self.created))
     }
 
     /// The same entry with a Unix `st_mode` ([`Self::mode`]).
@@ -243,6 +268,7 @@ impl Entry {
         };
         Self::new(name, kind, size, meta.modified().ok(), attributes)
             .with_created(meta.created().ok())
+            .with_changed(changed_of(meta))
             .with_mode(mode_of(meta))
     }
 
@@ -326,6 +352,18 @@ impl Entry {
     /// Cloud file pinned with "Always keep on this device" (attributes only).
     pub const fn is_cloud_pinned(&self) -> bool {
         self.attributes & FILE_ATTRIBUTE_PINNED != 0
+    }
+
+    /// The attribute bits the cloud state shown after the name comes from: online-only (recall
+    /// and offline bits), pinned and unpinned. Two entries of one item that differ here draw a
+    /// different mark.
+    pub const fn cloud_attributes(&self) -> u32 {
+        self.attributes
+            & (FILE_ATTRIBUTE_OFFLINE
+                | FILE_ATTRIBUTE_RECALL_ON_OPEN
+                | FILE_ATTRIBUTE_RECALL_ON_DATA_ACCESS
+                | FILE_ATTRIBUTE_PINNED
+                | FILE_ATTRIBUTE_UNPINNED)
     }
 
     /// Whether this item might have a sync state worth reading per item: a local Cloud Files
@@ -502,6 +540,21 @@ fn mode_of(_meta: &std::fs::Metadata) -> u32 {
     0
 }
 
+/// The inode's change time, which nothing but the kernel sets.
+#[cfg(unix)]
+fn changed_of(meta: &std::fs::Metadata) -> Option<SystemTime> {
+    use std::os::unix::fs::MetadataExt;
+    let secs = u64::try_from(meta.ctime()).ok()?;
+    let nanos = u32::try_from(meta.ctime_nsec()).ok()?;
+    SystemTime::UNIX_EPOCH.checked_add(std::time::Duration::new(secs, nanos))
+}
+
+/// `std` doesn't tell it; the listings of [`crate::winfs`] do.
+#[cfg(not(unix))]
+fn changed_of(_meta: &std::fs::Metadata) -> Option<SystemTime> {
+    None
+}
+
 #[cfg(windows)]
 fn attributes_of(meta: &std::fs::Metadata) -> u32 {
     use std::os::windows::fs::MetadataExt;
@@ -575,6 +628,21 @@ mod tests {
             let entry = Entry::new(name, EntryKind::File, 0, None, 0);
             assert!(Arc::ptr_eq(&entry.name, &entry.sort_key), "{name}");
         }
+    }
+
+    /// Where the listing has a time for every change, that is when it last changed. Elsewhere it
+    /// is the later of the dates there are: a copy keeps the modified date, not the creation date.
+    #[test]
+    fn the_last_change_is_told_as_well_as_the_listing_can() {
+        let at = |secs| Some(SystemTime::UNIX_EPOCH + std::time::Duration::from_secs(secs));
+        let file = |modified| Entry::new("a.txt", EntryKind::File, 1, modified, 0);
+        assert_eq!(file(None).last_changed(), None);
+        assert_eq!(file(at(5)).last_changed(), at(5));
+        let copied = file(at(5)).with_created(at(9));
+        assert_eq!(copied.last_changed(), at(9));
+        assert_eq!(copied.with_changed(at(7)).last_changed(), at(7));
+        let renamed = file(at(5)).with_changed(at(7)).renamed("b.txt");
+        assert_eq!(renamed.last_changed(), at(7));
     }
 
     /// As `ls -l` writes them, special bits in the `x` places; the file type bits don't show.
@@ -727,6 +795,21 @@ mod tests {
             local.cloud_status(true, Some(CloudSync::NotSynced)),
             Some(CloudStatus::NotSynced)
         );
+    }
+
+    /// Only the bits the mark comes from: pinning an item changes them, writing to it doesn't.
+    #[test]
+    fn cloud_attributes_are_the_bits_the_mark_comes_from() {
+        let attrs = |bits| Entry::new("a.txt", EntryKind::File, 1, None, bits);
+        let local = attrs(FILE_ATTRIBUTE_REPARSE_POINT);
+        let pinned = attrs(FILE_ATTRIBUTE_REPARSE_POINT | FILE_ATTRIBUTE_PINNED);
+        let freed = attrs(FILE_ATTRIBUTE_REPARSE_POINT | FILE_ATTRIBUTE_UNPINNED);
+        assert_ne!(local.cloud_attributes(), pinned.cloud_attributes());
+        assert_ne!(pinned.cloud_attributes(), freed.cloud_attributes());
+        let archived = attrs(FILE_ATTRIBUTE_REPARSE_POINT | 0x20);
+        assert_eq!(local.cloud_attributes(), archived.cloud_attributes());
+        let online = attrs(FILE_ATTRIBUTE_REPARSE_POINT | FILE_ATTRIBUTE_RECALL_ON_DATA_ACCESS);
+        assert_ne!(local.cloud_attributes(), online.cloud_attributes());
     }
 
     #[test]

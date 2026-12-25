@@ -1,10 +1,14 @@
+// Copyright (C) 2026 Koimsurai
+// SPDX-License-Identifier: AGPL-3.0-only
+// Additional terms under section 7 of the license: see NOTICE.
+
 //! What the app keeps in step from its start: settings that reach outside Arke's windows
 //! (startup and Start menu shortcuts, taskbar pins, the jump list, File Explorer's takeover,
 //! Win+E, the update route, the language), drives coming and going, folders renamed outside
 //! Arke, and file type names.
 
 use std::sync::Arc;
-use std::time::{Duration, Instant};
+use std::time::Instant;
 
 use gpui::App;
 
@@ -13,7 +17,7 @@ use crate::global_search::GlobalSearch;
 use crate::open_request::{answer_taken_over, note_open_by, open_fresh};
 use crate::{
     child_hosts, drive_check, explorer, media, menu_rows, paths, platform, remote_shell, settings,
-    theme, update, update_route, workspace,
+    system_look, theme, type_facts, update, update_route, workspace,
 };
 
 /// Drives removed, locked or dismounted from outside Arke: watchers on them were already closed
@@ -30,12 +34,18 @@ pub(crate) fn follow_drive_removals(cx: &mut App, services: &Services) {
         while let Ok(event) = events.recv_async().await {
             match event {
                 platform::DriveEvent::Leaving(drive) => {
-                    cx.update(|cx| workspace::leave_drive_everywhere(&drive, cx));
+                    cx.update(|cx| {
+                        explorer::sizes::drive_leaving(&drive, cx);
+                        workspace::leave_drive_everywhere(&drive, cx);
+                    });
                 }
                 platform::DriveEvent::Changed => cx.update(|cx| {
                     drives_changed(cx);
                     drive_check::noticed(&shell, cx);
                 }),
+                platform::DriveEvent::MayHaveChanged => {
+                    cx.update(|cx| drive_check::check(&shell, cx));
+                }
                 platform::DriveEvent::Dismounted => {
                     cx.update(|cx| drive_check::dismounted(&shell, cx));
                 }
@@ -43,6 +53,7 @@ pub(crate) fn follow_drive_removals(cx: &mut App, services: &Services) {
                     let remotes = Arc::clone(&remotes);
                     cx.update(|cx| remote_shell::phones_changed(remotes, cx));
                 }
+                platform::DriveEvent::Icons => cx.update(media::MediaStore::reread_icons),
                 platform::DriveEvent::Renamed { from, to } => {
                     cx.update(|cx| workspace::follow_rename_everywhere(&from, &to, cx));
                 }
@@ -60,6 +71,10 @@ pub(crate) fn drives_changed(cx: &mut App) {
     media::MediaStore::mounts_changed(cx);
     #[cfg(windows)]
     media::MediaStore::drives_changed(cx);
+    // Volumes whose changes couldn't be followed are tried again (the drive may be another).
+    explorer::sizes::drives_changed(cx);
+    // So is the icon a letter has.
+    system_look::reread_drives(cx);
     workspace::reload_places_everywhere(cx);
     if let Some(global) = GlobalSearch::global(cx) {
         global.read(cx).drives_changed();
@@ -229,9 +244,7 @@ pub(crate) fn follow_takeover_setting(
             return;
         }
         // Not in portable mode: it is the folder registration's half (#345).
-        let wanted = store.settings.open_folders_in_arke
-            && store.settings.keep_running
-            && !paths::is_portable();
+        let wanted = store.settings.folders_open_in_arke() && !paths::is_portable();
         platform::tray::set_takeover(wanted);
         let mut watcher = watcher.borrow_mut();
         if wanted && watcher.is_none() {
@@ -250,8 +263,9 @@ pub(crate) fn follow_takeover_setting(
 /// "Win+E opens Arke too" on PCs where Windows sends Win+E straight to File Explorer instead of
 /// asking the registration (`platform/src/windows/e_hook.rs`, #34): while the setting is on and Arke stays in the
 /// background, a keyboard hook takes Win+E there. Everywhere else the registration does the job and
-/// no hook runs. Windows can switch that path on or off when Explorer restarts, so it is looked at
-/// again every half minute (one registry read, off the UI thread).
+/// no hook runs. Windows can switch that path on or off when Explorer restarts, so it is read again
+/// when the registry says it changed or Explorer restarted (`DirectLaunchWatch`), not on a timer, and
+/// only while the setting is on (one registry read, off the UI thread).
 pub(crate) fn follow_win_e_hook(
     store: &gpui::Entity<settings::SettingsStore>,
     services: &Services,
@@ -282,6 +296,10 @@ pub(crate) fn follow_win_e_hook(
     // `None` until first read, so the first answer is logged as well as each change: a report
     // then says which way Win+E was meant to go even where the hook never ran (#1384).
     let direct_launch = Rc::new(Cell::new(None::<bool>));
+    // A request to read the state again, from the watch below.
+    let (recheck_tx, recheck_rx) = flume::bounded::<()>(1);
+    // Only while the setting is on: with it off nobody needs the state.
+    let watch: Rc<RefCell<Option<platform::takeover::DirectLaunchWatch>>> = Rc::default();
     let apply = {
         let direct_launch = Rc::clone(&direct_launch);
         move |store: &settings::SettingsStore| {
@@ -289,11 +307,21 @@ pub(crate) fn follow_win_e_hook(
             if !store.loaded {
                 return;
             }
-            let s = &store.settings;
-            let on = s.open_folders_in_arke && s.win_e_opens_arke && s.keep_running;
+            let on = store.settings.win_e_opens_arke_now();
             // The platform logs a File Explorer at Home or This PC with no hook running only
             // while Win+E is to open Arke.
             platform::takeover::set_key_wanted(on);
+            let mut watch = watch.borrow_mut();
+            if on && watch.is_none() {
+                *watch = platform::takeover::DirectLaunchWatch::start(recheck_tx.clone());
+                if watch.is_some() {
+                    // The state may have changed while nothing watched it.
+                    let _ = recheck_tx.try_send(());
+                }
+            } else if !on {
+                *watch = None;
+            }
+            drop(watch);
             let wanted = on && direct_launch.get() == Some(true);
             let mut hook = hook.borrow_mut();
             if wanted && hook.is_none() {
@@ -311,6 +339,7 @@ pub(crate) fn follow_win_e_hook(
     }
     let store = store.downgrade();
     cx.spawn(async move |cx| {
+        // Read once at the start, then whenever the watch says Windows changed the state.
         loop {
             let before = direct_launch.get();
             let (active, details) = cx
@@ -334,23 +363,35 @@ pub(crate) fn follow_win_e_hook(
                 return;
             };
             cx.update(|cx| apply(store.read(cx)));
-            cx.background_executor()
-                .timer(Duration::from_secs(30))
-                .await;
+            if recheck_rx.recv_async().await.is_err() {
+                return;
+            }
         }
     })
     .detach();
 }
 
-/// Keep the taskbar jump list in sync with pinned and recent folders. One background thread handles
-/// only the latest request, so quick folder changes don't queue.
+/// The pinned and recent folders the jump list shows.
+type JumpLists = (Vec<std::path::PathBuf>, Vec<std::path::PathBuf>);
+
+/// The jump list's thread, and what it was last given.
+struct JumpList {
+    tx: flume::Sender<JumpLists>,
+    applied: Option<JumpLists>,
+}
+
+impl gpui::Global for JumpList {}
+
+/// Keep the taskbar jump list in sync with pinned and recent folders: when the pins change, and
+/// the recent folders when the session is saved ([`crate::session_state::save_soon`]), which is
+/// before the taskbar button can be right-clicked (Arke is no longer in front then), not at every
+/// folder opened. One background thread handles only the latest request, so changes don't queue.
 pub(crate) fn follow_jump_list(store: &gpui::Entity<settings::SettingsStore>, cx: &mut App) {
-    type Lists = (Vec<std::path::PathBuf>, Vec<std::path::PathBuf>);
     // The jump list lives in the user's profile; portable mode writes nothing there (#345).
     if paths::is_portable() {
         return;
     }
-    let (tx, rx) = flume::unbounded::<Lists>();
+    let (tx, rx) = flume::unbounded::<JumpLists>();
     explorer::spawn_thread("jump-list", move || {
         while let Ok(mut lists) = rx.recv() {
             while let Ok(newer) = rx.try_recv() {
@@ -361,29 +402,39 @@ pub(crate) fn follow_jump_list(store: &gpui::Entity<settings::SettingsStore>, cx
             }
         }
     });
-    let mut applied: Option<Lists> = None;
-    cx.observe(store, move |store, cx| {
-        let store = store.read(cx);
-        if !store.loaded {
-            return;
-        }
-        let s = &store.settings;
-        let pinned: Vec<_> = s
-            .favorites
-            .iter()
-            .flatten()
-            .chain(&s.pinned)
-            .cloned()
-            .collect();
-        let recent: Vec<_> = s.recent.iter().take(12).cloned().collect();
-        let lists = (pinned, recent);
-        if applied.as_ref() == Some(&lists) {
-            return;
-        }
-        applied = Some(lists.clone());
-        let _ = tx.send(lists);
-    })
-    .detach();
+    cx.set_global(JumpList { tx, applied: None });
+    cx.observe(store, |_, cx| update_jump_list(cx)).detach();
+}
+
+/// Gives the jump list the pinned and recent folders, if they changed since it was last given
+/// them. Nothing before the settings are read, or without a jump list (portable mode, tests).
+pub(crate) fn update_jump_list(cx: &mut App) {
+    if !cx.has_global::<JumpList>() {
+        return;
+    }
+    let Some(store) = settings::SettingsStore::try_global(cx) else {
+        return;
+    };
+    let store = store.read(cx);
+    if !store.loaded {
+        return;
+    }
+    let s = &store.settings;
+    let pinned: Vec<_> = s
+        .favorites
+        .iter()
+        .flatten()
+        .chain(&s.pinned)
+        .cloned()
+        .collect();
+    let recent: Vec<_> = store.state.get().recent.iter().take(12).cloned().collect();
+    let lists = (pinned, recent);
+    let jump = cx.global_mut::<JumpList>();
+    if jump.applied.as_ref() == Some(&lists) {
+        return;
+    }
+    jump.applied = Some(lists.clone());
+    let _ = jump.tx.send(lists);
 }
 
 /// "Remember folders you visit" (#977) goes for what is learned of the context menus as well: while
@@ -437,17 +488,23 @@ pub(crate) fn follow_language_setting(store: &gpui::Entity<settings::SettingsSto
 /// repaint (and re-sort by type) when names arrive.
 pub(crate) fn start_type_names(cx: &mut App) {
     let (tx, rx) = flume::bounded::<()>(1);
-    let notify = tx.clone();
-    let notify_handlers = tx.clone();
+    let [icons, thumbnails, drops] = [tx.clone(), tx.clone(), tx.clone()];
     arke_core::format::set_windows_language(platform::sys::system_display_locale());
     arke_core::format::start_type_names(platform::sys::registered_type_name, move || {
         let _ = tx.try_send(());
     });
-    media::start_icon_probe(platform::sys::registered_default_icon, move || {
-        let _ = notify.try_send(());
+    let own_icon = |ext: &str| {
+        platform::sys::registered_default_icon(ext)
+            .is_some_and(|icon| arke_core::filetype::default_icon_is_the_file(&icon))
+    };
+    type_facts::OWN_ICON.start(own_icon, move || {
+        let _ = icons.try_send(());
     });
-    media::start_handler_probe(platform::sys::has_thumbnail_handler, move || {
-        let _ = notify_handlers.try_send(());
+    type_facts::THUMBNAILS.start(platform::sys::has_thumbnail_handler, move || {
+        let _ = thumbnails.try_send(());
+    });
+    type_facts::TAKES_FILES.start(platform::sys::runs_with_dropped_files, move || {
+        let _ = drops.try_send(());
     });
     cx.spawn(async move |cx| {
         while rx.recv_async().await.is_ok() {

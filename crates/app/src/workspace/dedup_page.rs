@@ -1,3 +1,7 @@
+// Copyright (C) 2026 hoagio107 (Arke Fork)
+// SPDX-License-Identifier: AGPL-3.0-only
+// Additional terms under section 7 of the license: see NOTICE.
+
 //! BLAKE3 Duplicate Finder tab page (`arke_catalog::dedup`).
 //!
 //! Runs the 3-stage content-identity scanner (size -> sampled BLAKE3 -> full-byte BLAKE3) on a

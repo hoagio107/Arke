@@ -1,3 +1,7 @@
+// Copyright (C) 2026 hoagio107 (Arke Fork)
+// SPDX-License-Identifier: AGPL-3.0-only
+// Additional terms under section 7 of the license: see NOTICE.
+
 //! Cross-platform filesystem metadata helpers: cloud placeholders, volume serial numbers, and
 //! physical file identity `(device, inode)` for hardlink deduplication.
 

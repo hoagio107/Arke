@@ -1,3 +1,7 @@
+// Copyright (C) 2026 hoagio107 (Arke Fork)
+// SPDX-License-Identifier: AGPL-3.0-only
+// Additional terms under section 7 of the license: see NOTICE.
+
 //! Per-user (`HKCU`) COM registration for `arke_dialog.dll` (`CLSID_FileOpenDialog` and
 //! `CLSID_FileSaveDialog`).
 //!

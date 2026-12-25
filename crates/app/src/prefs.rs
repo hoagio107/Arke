@@ -1,3 +1,7 @@
+// Copyright (C) 2026 Koimsurai
+// SPDX-License-Identifier: AGPL-3.0-only
+// Additional terms under section 7 of the license: see NOTICE.
+
 //! List display preferences (Sort and view settings): short or full dates, visible columns, their
 //! widths and their order, the width the preview pane was dragged to, and the column view's
 //! column widths.
@@ -27,15 +31,18 @@ static SHOW_LINK_TARGET: AtomicBool = AtomicBool::new(false);
 static SHOW_DIMENSIONS: AtomicBool = AtomicBool::new(false);
 static SHOW_DATE_TAKEN: AtomicBool = AtomicBool::new(false);
 static SHOW_DURATION: AtomicBool = AtomicBool::new(false);
-static SHOW_BITRATE: AtomicBool = AtomicBool::new(false);
 static SHOW_CLOUD_STATUS: AtomicBool = AtomicBool::new(false);
 static SHOW_LENGTH: AtomicBool = AtomicBool::new(false);
+static SHOW_BITRATE: AtomicBool = AtomicBool::new(false);
 static SINGLE_CLICK: AtomicBool = AtomicBool::new(false);
 static POINT_TO_SELECT: AtomicBool = AtomicBool::new(true);
+static ARCHIVES_AS_FOLDERS: AtomicBool = AtomicBool::new(false);
 /// Dragged column widths (px, 0 = default), in [`Col`] order
 static WIDTHS: [AtomicU32; Col::ALL.len()] = [const { AtomicU32::new(0) }; Col::ALL.len()];
 /// Dragged preview pane width (px, 0 = automatic).
 static PREVIEW_W: AtomicU32 = AtomicU32::new(0);
+/// The room the preview pane had when it was dragged to [`PREVIEW_W`] (0: not known).
+static PREVIEW_ROOM: AtomicU32 = AtomicU32::new(0);
 /// Dragged share of the preview pane's height for its content (thousandths, 0 = automatic).
 static PREVIEW_SPLIT: AtomicU32 = AtomicU32::new(0);
 /// The preview pane's details are folded away, so the preview takes their room (#180).
@@ -86,12 +93,12 @@ pub(crate) enum Col {
     DateTaken,
     /// Audio/video duration ("3:07", "1:02:03").
     Duration,
-    /// Audio/video bitrate & frame rate ("4,500 kbps · 60 fps").
-    Bitrate,
     /// Cloud sync status ("Online-only", "Available locally", "Syncing").
     CloudStatus,
     /// A video's or audio file's length ("3:07"), read from the file in the background.
     Length,
+    /// A video's or audio file's bitrate ("320 kbps"), read with the length.
+    Bitrate,
     /// The folder a search hit is in. Only search results have it: it isn't toggled or moved,
     /// but it is sized like the others.
     Location,
@@ -118,9 +125,9 @@ impl Col {
         Self::Dimensions,
         Self::DateTaken,
         Self::Duration,
-        Self::Bitrate,
         Self::CloudStatus,
         Self::Length,
+        Self::Bitrate,
         Self::Location,
         Self::Packed,
         Self::Ratio,
@@ -138,9 +145,9 @@ impl Col {
         Self::Dimensions,
         Self::DateTaken,
         Self::Duration,
-        Self::Bitrate,
         Self::CloudStatus,
         Self::Length,
+        Self::Bitrate,
         Self::Size,
     ];
 
@@ -162,9 +169,9 @@ impl Col {
             Self::Dimensions => "dimensions",
             Self::DateTaken => "date_taken",
             Self::Duration => "duration",
-            Self::Bitrate => "bitrate",
             Self::CloudStatus => "cloud_status",
             Self::Length => "length",
+            Self::Bitrate => "bitrate",
             Self::Location => "location",
             Self::Packed => "packed",
             Self::Ratio => "ratio",
@@ -190,10 +197,10 @@ impl Col {
             Self::Dimensions => t!("col.dimensions"),
             Self::DateTaken => t!("col.date_taken"),
             Self::Duration => t!("col.duration"),
-            Self::Bitrate => t!("col.bitrate"),
             Self::CloudStatus => t!("col.cloud_status"),
             // The preview's "Length" row names it already.
             Self::Length => t!("preview.duration"),
+            Self::Bitrate => t!("preview.bitrate"),
             Self::Location => t!("col.location"),
             Self::Packed => t!("col.packed"),
             Self::Ratio => t!("col.ratio"),
@@ -201,8 +208,8 @@ impl Col {
     }
 
     /// The sort order this column's header picks; `None` for Link target (its values are read in
-    /// the background, so there's nothing to sort the listing by yet). Dimensions and Length sort
-    /// once every file's header has been read (`explorer/dimensions.rs`, `explorer/length.rs`).
+    /// the background, so there's nothing to sort the listing by yet). Dimensions, Length and
+    /// Bitrate sort once every file has been read (`explorer/reads.rs`).
     pub(crate) const fn sort_column(self) -> Option<arke_core::SortColumn> {
         use arke_core::SortColumn as S;
         Some(match self {
@@ -215,10 +222,10 @@ impl Col {
             Self::Attributes => S::Attributes,
             Self::Dimensions => S::Dimensions,
             Self::Length => S::Length,
+            Self::Bitrate => S::Bitrate,
             Self::LinkTarget
             | Self::DateTaken
             | Self::Duration
-            | Self::Bitrate
             | Self::CloudStatus
             | Self::Location
             | Self::Packed
@@ -240,9 +247,9 @@ impl Col {
             Self::Dimensions => SHOW_DIMENSIONS.load(Ordering::Relaxed),
             Self::DateTaken => SHOW_DATE_TAKEN.load(Ordering::Relaxed),
             Self::Duration => SHOW_DURATION.load(Ordering::Relaxed),
-            Self::Bitrate => SHOW_BITRATE.load(Ordering::Relaxed),
             Self::CloudStatus => SHOW_CLOUD_STATUS.load(Ordering::Relaxed),
             Self::Length => SHOW_LENGTH.load(Ordering::Relaxed),
+            Self::Bitrate => SHOW_BITRATE.load(Ordering::Relaxed),
             Self::Location | Self::Packed | Self::Ratio => false,
         }
     }
@@ -261,9 +268,9 @@ impl Col {
             Self::Dimensions => settings.show_dimensions,
             Self::DateTaken => settings.show_date_taken,
             Self::Duration => settings.show_duration,
-            Self::Bitrate => settings.show_bitrate,
             Self::CloudStatus => settings.show_cloud_status,
             Self::Length => settings.show_length,
+            Self::Bitrate => settings.show_bitrate,
             Self::Location | Self::Packed | Self::Ratio => false,
         }
     }
@@ -282,9 +289,9 @@ impl Col {
             Self::Dimensions => &mut settings.show_dimensions,
             Self::DateTaken => &mut settings.show_date_taken,
             Self::Duration => &mut settings.show_duration,
-            Self::Bitrate => &mut settings.show_bitrate,
             Self::CloudStatus => &mut settings.show_cloud_status,
             Self::Length => &mut settings.show_length,
+            Self::Bitrate => &mut settings.show_bitrate,
         })
     }
 
@@ -293,7 +300,7 @@ impl Col {
             Self::Name => theme::col_name_max(),
             // Full date-times are longer.
             // Scaled like every other column: at 150 % a fixed width was too narrow (#1304).
-            Self::Modified | Self::Created if full_dates() => theme::scaled_px(180.),
+            Self::Modified | Self::Created if full_dates() => theme::width_for_text(180.),
             Self::Modified | Self::Created | Self::DateTaken => theme::col_modified(),
             Self::Type => theme::col_type(),
             Self::Size => theme::col_size(),
@@ -304,8 +311,9 @@ impl Col {
             Self::LinkTarget => theme::col_link_target(),
             Self::Dimensions => theme::col_dimensions(),
             Self::Duration => theme::scaled_px(88.),
-            Self::Bitrate | Self::CloudStatus => theme::scaled_px(120.),
+            Self::CloudStatus => theme::scaled_px(120.),
             Self::Length => theme::col_length(),
+            Self::Bitrate => theme::col_bitrate(),
             Self::Location => theme::col_location(),
             Self::Packed => theme::col_packed(),
             Self::Ratio => theme::col_ratio(),
@@ -504,6 +512,30 @@ pub(crate) fn set_preview_width(width: Option<Pixels>, cx: &mut App) {
     }
 }
 
+/// The room (the pane's width) the preview was dragged in, with its width kept as a share of it
+/// (`None`: automatic, or saved without it).
+pub(crate) fn preview_room() -> Option<Pixels> {
+    match PREVIEW_ROOM.load(Ordering::Relaxed) {
+        0 => None,
+        w => Some(px(w as f32)),
+    }
+}
+
+/// Sets the room the preview width was dragged in, together with [`set_preview_width`].
+pub(crate) fn set_preview_room(room: Option<Pixels>, cx: &mut App) {
+    let value = room.map_or(0, |w| f32::from(w).round().max(1.) as u32);
+    if PREVIEW_ROOM.swap(value, Ordering::Relaxed) != value {
+        note_change(cx);
+    }
+}
+
+/// Current room of the dragged preview width for saving (`None` if not known).
+pub(crate) fn stored_preview_room() -> Option<u16> {
+    u16::try_from(PREVIEW_ROOM.load(Ordering::Relaxed))
+        .ok()
+        .filter(|&w| w != 0)
+}
+
 /// Smallest and largest share (thousandths) of the preview pane's height the content may take
 /// when dragged: the name and details below keep room, and the content stays big enough to drag
 /// back.
@@ -661,9 +693,6 @@ pub(crate) fn reordered(
     moved: Col,
     target: Col,
 ) -> [Col; Col::MOVABLE.len()] {
-    let Some(from) = order.iter().position(|c| *c == moved) else {
-        return order;
-    };
     let to = if target == Col::Name {
         0
     } else {
@@ -672,9 +701,23 @@ pub(crate) fn reordered(
             None => return order,
         }
     };
+    placed(order, moved, to)
+}
+
+/// `order` with `moved` at place `to` (from 0, the last place past the end), the others keeping
+/// theirs: what every move of a column comes to, the header's drag ([`reordered`]) and the
+/// labels' in Settings, by mouse or by key (#2229).
+pub(crate) fn placed(
+    order: [Col; Col::MOVABLE.len()],
+    moved: Col,
+    to: usize,
+) -> [Col; Col::MOVABLE.len()] {
+    let Some(from) = order.iter().position(|c| *c == moved) else {
+        return order;
+    };
     let mut list = order.to_vec();
     let col = list.remove(from);
-    list.insert(to, col);
+    list.insert(to.min(list.len()), col);
     let mut out = order;
     out.copy_from_slice(&list);
     out
@@ -700,14 +743,15 @@ pub(crate) fn apply(settings: &Settings, cx: &mut App) {
         (&SHOW_DIMENSIONS, settings.show_dimensions),
         (&SHOW_DATE_TAKEN, settings.show_date_taken),
         (&SHOW_DURATION, settings.show_duration),
-        (&SHOW_BITRATE, settings.show_bitrate),
         (&SHOW_CLOUD_STATUS, settings.show_cloud_status),
         (&SHOW_LENGTH, settings.show_length),
+        (&SHOW_BITRATE, settings.show_bitrate),
     ] {
         changed |= slot.swap(value, Ordering::Relaxed) != value;
     }
     SINGLE_CLICK.store(settings.single_click, Ordering::Relaxed);
     POINT_TO_SELECT.store(settings.point_to_select, Ordering::Relaxed);
+    ARCHIVES_AS_FOLDERS.store(settings.archives_as_folders, Ordering::Relaxed);
     crate::platform::sys::set_fast_recycle(settings.fast_recycle);
     crate::platform::sys::set_fast_copy(settings.fast_copy);
     for col in Col::ALL {
@@ -716,6 +760,8 @@ pub(crate) fn apply(settings: &Settings, cx: &mut App) {
     }
     let preview = settings.preview_width.map_or(0, u32::from);
     changed |= PREVIEW_W.swap(preview, Ordering::Relaxed) != preview;
+    let room = settings.preview_room.map_or(0, u32::from);
+    changed |= PREVIEW_ROOM.swap(room, Ordering::Relaxed) != room;
     // Clamped like a drag: a hand-edited value can't hide the name and details or the content.
     let split = settings.preview_split.map_or(0, |v| {
         u32::from(v).clamp(PREVIEW_SPLIT_RANGE.0, PREVIEW_SPLIT_RANGE.1)
@@ -802,6 +848,11 @@ pub(crate) fn point_to_select() -> bool {
     single_click() && POINT_TO_SELECT.load(Ordering::Relaxed)
 }
 
+/// Archives open as folders whatever program is set for their type (#2069).
+pub(crate) fn archives_as_folders() -> bool {
+    ARCHIVES_AS_FOLDERS.load(Ordering::Relaxed)
+}
+
 /// Modified column width: dragged value or default (full date-times are longer).
 pub(crate) fn modified_width() -> Pixels {
     width(Col::Modified)
@@ -838,9 +889,9 @@ mod tests {
                 Col::Dimensions,
                 Col::DateTaken,
                 Col::Duration,
-                Col::Bitrate,
                 Col::CloudStatus,
                 Col::Length,
+                Col::Bitrate,
                 Col::Modified,
                 Col::Created,
             ]
@@ -860,5 +911,19 @@ mod tests {
         let first = reordered(start, Col::LinkTarget, Col::Name);
         assert_eq!(first[0], Col::LinkTarget);
         assert_eq!(reordered(start, Col::Type, Col::Type), start);
+    }
+
+    /// A column put at a place takes it, the others keep their order; past the end is the last
+    /// place (#2229).
+    #[test]
+    fn a_column_is_placed() {
+        let start = Col::MOVABLE;
+        let first = placed(start, Col::Size, 0);
+        assert_eq!(&first[..3], &[Col::Size, Col::Modified, Col::Created]);
+        let second = placed(start, Col::Modified, 1);
+        assert_eq!(&second[..3], &[Col::Created, Col::Modified, Col::Type]);
+        let last = placed(start, Col::Modified, start.len() + 4);
+        assert_eq!(last[start.len() - 1], Col::Modified);
+        assert_eq!(placed(start, Col::Type, 2), start, "where it is");
     }
 }

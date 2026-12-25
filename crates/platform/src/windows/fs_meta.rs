@@ -1,3 +1,7 @@
+// Copyright (C) 2026 hoagio107 (Arke Fork)
+// SPDX-License-Identifier: AGPL-3.0-only
+// Additional terms under section 7 of the license: see NOTICE.
+
 //! Windows filesystem metadata queries: cloud placeholder flags, volume serial numbers, and
 //! physical file identity `(volume_serial, file_index)` for NTFS hardlink deduplication.
 

@@ -1,3 +1,7 @@
+// Copyright (C) 2026 hoagio107 (Arke Fork)
+// SPDX-License-Identifier: AGPL-3.0-only
+// Additional terms under section 7 of the license: see NOTICE.
+
 //! Off-UI-thread disposal of large collections (`let_go`).
 //!
 //! Dropping a 50k–500k item listing, filter result, or search result vector directly on the GPUI

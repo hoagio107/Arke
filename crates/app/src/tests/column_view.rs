@@ -1,3 +1,7 @@
+// Copyright (C) 2026 Koimsurai
+// SPDX-License-Identifier: AGPL-3.0-only
+// Additional terms under section 7 of the license: see NOTICE.
+
 //! GPUI tests for the column view's columns (`explorer/columns.rs`): sizing them (dragging a
 //! divider, the minimum width, fitting a column to its longest name, saving the widths), drops on
 //! the parent column, the drives at a drive root, and the parent column's live listing.
@@ -69,8 +73,13 @@ fn saved(cx: &mut VisualTestContext) -> ColumnViewWidths {
 /// The middle of the parent column's divider (on its right border).
 fn parent_divider(view: &Entity<Explorer>, cx: &mut VisualTestContext) -> Point<Pixels> {
     let list = view.update(cx, |v, _| v.list_bounds_for_test());
-    let parent = crate::prefs::view_column_width(ViewColumn::Parent).unwrap_or(px(240.));
-    point(list.left() + parent, list.top() + px(200.))
+    point(parent_column(cx).right(), list.top() + px(200.))
+}
+
+/// Where the parent's column is drawn: after the levels beside it.
+fn parent_column(cx: &mut VisualTestContext) -> gpui::Bounds<Pixels> {
+    redraw(cx);
+    cx.debug_bounds("parent-column").expect("the parent column")
 }
 
 /// The preview's edge, which is the current column's divider: where the list ends, 3 px in.
@@ -127,8 +136,13 @@ fn text_w(name: &str) -> Pixels {
 #[cfg_attr(not(windows), ignore = "written with Windows paths")]
 fn dragging_the_parent_divider_sizes_and_saves_it(cx: &mut TestAppContext) {
     let (view, cx) = open_columns(cx, vec![file("x.txt", 1), file("y.txt", 1)]);
+    let before = parent_column(cx);
     let grab = parent_divider(&view, cx);
     drag_by(cx, grab, px(100.));
+    assert!(
+        (parent_column(cx).left() - before.left()).abs() < px(0.5),
+        "its left edge stays, the levels beside it make way"
+    );
     assert_eq!(
         crate::prefs::view_column_width(ViewColumn::Parent),
         Some(px(340.)),
@@ -146,7 +160,7 @@ fn dragging_the_parent_divider_sizes_and_saves_it(cx: &mut TestAppContext) {
     // A row starts just right of the divider and still takes the click.
     let (list, row) = view.update(cx, |v, _| (v.list_bounds_for_test(), v.row_height()));
     let first_row = point(
-        list.left() + px(340.) + crate::theme::list_inset() + px(8.),
+        parent_column(cx).right() + crate::theme::list_inset() + px(8.),
         list.top() + crate::theme::s_4() + row / 2.,
     );
     cx.simulate_click(first_row, Modifiers::none());
@@ -202,13 +216,13 @@ fn dragging_the_preview_edge_sizes_the_current_column(cx: &mut TestAppContext) {
     assert_eq!(saved(cx).current, Some(160));
 }
 
-/// Which of the current column's first `rows` rows show a tooltip (their whole name) when the
+/// Which of the current column's first `rows` rows say their whole name in the tip when the
 /// pointer rests on them.
-fn name_tips(cx: &mut VisualTestContext, rows: usize) -> Vec<bool> {
+fn name_tips(view: &Entity<Explorer>, cx: &mut VisualTestContext, rows: usize) -> Vec<bool> {
     let rest = |cx: &mut VisualTestContext, at: Point<Pixels>| {
         cx.simulate_mouse_move(at, None, Modifiers::none());
         cx.executor()
-            .advance_clock(std::time::Duration::from_millis(800));
+            .advance_clock(std::time::Duration::from_secs(1));
         for _ in 0..3 {
             cx.update(|window, _| window.refresh());
             cx.run_until_parked();
@@ -222,16 +236,19 @@ fn name_tips(cx: &mut VisualTestContext, rows: usize) -> Vec<bool> {
             let bounds = cx
                 .debug_bounds(row)
                 .unwrap_or_else(|| panic!("{row} should be drawn"));
-            // Off the rows first, into the column's blank part, so a tooltip shown is this row's.
+            // Off the rows first, into the column's blank part, so the tip shown is this row's.
             rest(cx, point(bounds.center().x, bounds.bottom() + px(200.)));
+            assert!(cx.debug_bounds("hover-tip").is_none());
             rest(cx, bounds.center());
-            cx.debug_bounds("tooltip-card").is_some()
+            assert!(cx.debug_bounds("hover-tip").is_some(), "{row}");
+            // The name, the type, the size.
+            view.update(cx, |v, _| v.hover_info_lines().unwrap().len() == 3)
         })
         .collect()
 }
 
 /// Double-clicking a divider fits its column to the longest name in it, between 160 and 600 px,
-/// and saves it. Names cut off before that get a tooltip with the whole name.
+/// and saves it. Names cut off before that have the whole name in the tip.
 #[gpui::test]
 #[cfg_attr(not(windows), ignore = "written with Windows paths")]
 fn double_clicking_a_divider_fits_the_column(cx: &mut TestAppContext) {
@@ -240,7 +257,11 @@ fn double_clicking_a_divider_fits_the_column(cx: &mut TestAppContext) {
         cx,
         vec![file("a.txt", 1), file(&format!("{longest}.txt"), 1)],
     );
-    assert_eq!(name_tips(cx, 2), [false, true], "only the cut-off name");
+    assert_eq!(
+        name_tips(&view, cx, 2),
+        [false, true],
+        "only the cut-off name"
+    );
 
     // Parent: the border, the margins beside the row (the list's inset on both sides), the row's
     // padding, the icon and its gap, the name, the folder arrow with its gap, and a little air.
@@ -281,7 +302,11 @@ fn a_fitted_column_shows_its_names_whole(cx: &mut TestAppContext) {
     drag_by(cx, grab, dx);
     release(cx, point(grab.x + dx, grab.y));
     assert_eq!(saved(cx).current, Some(160));
-    assert_eq!(name_tips(cx, 2), [true, false], "the long name sorts first");
+    assert_eq!(
+        name_tips(&view, cx, 2),
+        [true, false],
+        "the long name sorts first"
+    );
     let at = preview_edge(&view, cx);
     double_click(cx, at);
     // The row's chrome: the list's left inset (#448) plus 112 px of right padding, gutter, row
@@ -292,7 +317,7 @@ fn a_fitted_column_shows_its_names_whole(cx: &mut TestAppContext) {
         crate::prefs::view_column_width(ViewColumn::Current),
         Some(want)
     );
-    assert_eq!(name_tips(cx, 2), [false, false]);
+    assert_eq!(name_tips(&view, cx, 2), [false, false]);
 }
 
 /// Short names fit the column at its minimum.
@@ -375,9 +400,8 @@ fn drop_columns_fs(
 /// Centre of the current column's first row (`x.txt`).
 fn x_txt_row(view: &Entity<Explorer>, cx: &mut VisualTestContext) -> Point<Pixels> {
     let (list, row) = view.update(cx, |v, _| (v.list_bounds_for_test(), v.row_height()));
-    let parent = crate::prefs::view_column_width(ViewColumn::Parent).unwrap_or(px(240.));
     point(
-        list.left() + parent + px(60.),
+        parent_column(cx).right() + px(60.),
         list.top() + px(4.) + row * 0.5,
     )
 }
@@ -998,13 +1022,9 @@ fn the_column_view_selects_with_a_marquee(cx: &mut TestAppContext) {
     );
     let none = Modifiers::none();
     let (list, row) = view.update(cx, |v, _| (v.list_bounds_for_test(), v.row_height()));
-    let parent = cx
-        .debug_bounds("parent-column")
-        .expect("the parent column")
-        .size
-        .width;
+    let parent = parent_column(cx);
     let top = list.top() + crate::theme::s_4();
-    let x = list.left() + parent + px(120.);
+    let x = parent.right() + px(120.);
     // From empty space below the four rows up to the middle of the second one: rows 2 to 4.
     let start = point(x, top + row * 6.5);
     let end = point(x + px(30.), top + row * 1.5);
@@ -1020,7 +1040,7 @@ fn the_column_view_selects_with_a_marquee(cx: &mut TestAppContext) {
     cx.simulate_mouse_up(across, MouseButton::Left, none);
     assert_eq!(view.update(cx, |v, _| selected_names(v)).len(), 4);
     // A press in the parent column's empty space starts no marquee and clears nothing.
-    let in_parent = point(list.left() + px(20.), top + row * 6.5);
+    let in_parent = point(parent.left() + px(20.), top + row * 6.5);
     cx.simulate_mouse_down(in_parent, MouseButton::Left, none);
     assert!(!view.update(cx, |v, _| v.marquee_started_for_test()));
     cx.simulate_mouse_up(in_parent, MouseButton::Left, none);
@@ -1031,7 +1051,8 @@ fn the_column_view_selects_with_a_marquee(cx: &mut TestAppContext) {
 
 /// `C:\a\b\c\d` in the column view: every level above holds the next one and `other`, `d` four
 /// files; two drives. The columns left of the parent's are `ancestor-1-…` (`C:\a\b`),
-/// `ancestor-2-…` (`C:\a`), `ancestor-3-…` (`C:\`) and `ancestor-4-…` (the drives).
+/// `ancestor-2-…` (`C:\a`), `ancestor-3-…` (`C:\`) and `ancestor-4-…` (the drives). The list has
+/// room for the parent's column beside the current one, not for a level more.
 fn open_deep(
     cx: &mut TestAppContext,
 ) -> (
@@ -1063,13 +1084,21 @@ fn open_deep(
     wait_until(cx, &view, "load", |v| {
         loaded(r"C:\a\b\c\d")(v) && v.places.len() >= 2
     });
-    cx.simulate_resize(gpui::size(px(1800.), px(800.)));
+    set_preview(cx, false);
+    list_wide(cx, px(760.));
     cx.dispatch_action(crate::explorer::ViewColumns);
     wait_until(cx, &view, "parent column", |v| {
         v.parent_column_names() == ["d", "other"]
     });
     redraw(cx);
     (fs, shell, view, cx)
+}
+
+/// Sizes the window so that the list and the preview, if on, are `width` wide together.
+fn list_wide(cx: &mut VisualTestContext, width: Pixels) {
+    let window = crate::theme::sidebar_width() + width + px(4.);
+    cx.simulate_resize(gpui::size(window, px(800.)));
+    redraw(cx);
 }
 
 /// One notch of the wheel sideways over the list: `by` above zero is toward the drives.
@@ -1118,14 +1147,79 @@ fn at_the_end(view: &Entity<Explorer>, cx: &mut VisualTestContext) -> bool {
         .is_some_and(|b| (b.left() - list.left()).abs() < px(0.5))
 }
 
-/// A deep folder opens looking as it did with three columns, and lists no more: the levels above
-/// the parent are listed once they come on screen, each then, one by one.
+/// #1836: the levels above stay in view as far as they fit whole, the current folder on the right
+/// of them with a roomy column, and the preview stays where it is from one folder to the next.
+#[gpui::test]
+#[cfg_attr(not(windows), ignore = "written with Windows paths")]
+fn the_levels_above_stay_in_view_where_they_fit(cx: &mut TestAppContext) {
+    let (_fs, _shell, view, cx) = open_deep(cx);
+    set_preview(cx, true);
+    cx.simulate_resize(gpui::size(px(1800.), px(800.)));
+    redraw(cx);
+    let list = view.update(cx, |v, _| v.list_bounds_for_test());
+    let preview = cx.debug_bounds("preview-pane").expect("the preview").left();
+    let columns = |cx: &mut VisualTestContext| {
+        ["ancestor-2-column", "ancestor-1-column", "parent-column"]
+            .map(|name| wait_drawn(cx, name).left() - list.left())
+    };
+    assert_eq!(columns(cx), [px(0.), px(240.), px(480.)]);
+    assert!(cx.debug_bounds("ancestor-3-column").is_none());
+    let row = cx.debug_bounds("row-0").expect("the current column's rows");
+    assert!(row.left() > list.left() + px(720.) && row.right() <= list.right());
+    assert!(list.right() - (list.left() + px(720.)) >= px(240.), "roomy");
+
+    // The two levels that didn't fit are scrolled to as before, and an arrow key comes back.
+    bring_in(&view, cx, "ancestor-4-column");
+    view.update(cx, |v, cx| v.select_index(0, cx));
+    cx.simulate_keystrokes("down");
+    redraw(cx);
+    assert_eq!(columns(cx), [px(0.), px(240.), px(480.)]);
+
+    // Up a folder: the same places, a level less before them.
+    cx.simulate_keystrokes("left");
+    wait_until(cx, &view, "up", loaded(r"C:\a\b\c"));
+    redraw(cx);
+    assert_eq!(columns(cx), [px(0.), px(240.), px(480.)]);
+    assert_eq!(
+        cx.debug_bounds("preview-pane").map(|p| p.left()),
+        Some(preview)
+    );
+
+    // A window with room for one level less drops the topmost, not the current folder.
+    cx.simulate_resize(gpui::size(px(1560.), px(800.)));
+    redraw(cx);
+    assert!(cx.debug_bounds("ancestor-2-column").is_none());
+    let list = view.update(cx, |v, _| v.list_bounds_for_test());
+    assert_eq!(parent_column(cx).left() - list.left(), px(240.));
+}
+
+/// The levels above stay beside an empty folder as beside any other, and a click there leaves it.
+#[gpui::test]
+#[cfg_attr(not(windows), ignore = "written with Windows paths")]
+fn the_levels_above_stay_beside_an_empty_folder(cx: &mut TestAppContext) {
+    let (fs, _shell, view, cx) = open_deep(cx);
+    fs.insert_dir(r"C:\a\b\c\other", Vec::new());
+    let before = parent_column(cx);
+    view.update(cx, |v, cx| {
+        v.navigate(PathBuf::from(r"C:\a\b\c\other"), NavKind::New, cx);
+    });
+    wait_until(cx, &view, "the empty folder", loaded(r"C:\a\b\c\other"));
+    redraw(cx);
+    assert_eq!(parent_column(cx), before);
+    let d = centre(cx, "parent-row-0");
+    cx.simulate_click(d, Modifiers::none());
+    wait_until(cx, &view, "out of it", loaded(r"C:\a\b\c\d"));
+}
+
+/// In a list with no room for more than the parent, a deep folder opens on the parent and the
+/// current folder and lists no more: the levels above are listed once they come on screen, each
+/// then, one by one.
 #[gpui::test]
 #[cfg_attr(not(windows), ignore = "written with Windows paths")]
 fn the_levels_above_the_parent_are_listed_as_they_come_in(cx: &mut TestAppContext) {
     let (fs, _shell, view, cx) = open_deep(cx);
     set_preview(cx, true);
-    redraw(cx);
+    list_wide(cx, px(900.));
     let above = [r"C:\a\b", r"C:\a", r"C:\"].map(Path::new);
     let listed = || above.map(|dir| fs.listings_of(dir));
     assert!(at_the_end(&view, cx), "the parent is the first column");
@@ -1162,6 +1256,7 @@ fn the_levels_above_the_parent_are_listed_as_they_come_in(cx: &mut TestAppContex
 #[cfg_attr(not(windows), ignore = "written with Windows paths")]
 fn every_level_of_the_path_has_a_column(cx: &mut TestAppContext) {
     let (_fs, _shell, view, cx) = open_deep(cx);
+    list_wide(cx, px(1300.));
     bring_in(&view, cx, "ancestor-4-column");
     wait_drawn(cx, "ancestor-4-drive-1");
     let mut last = px(-1.);
@@ -1256,6 +1351,7 @@ fn the_keyboard_brings_the_current_column_back(cx: &mut TestAppContext) {
 #[cfg_attr(not(windows), ignore = "written with Windows paths")]
 fn the_second_level_above_drags_and_takes_drops(cx: &mut TestAppContext) {
     let (_fs, shell, view, cx) = open_deep(cx);
+    list_wide(cx, px(1300.));
     bring_in(&view, cx, "ancestor-2-column");
     let other = wait_drawn(cx, "ancestor-2-row-1").center();
     let x = centre(cx, "name:x.txt");

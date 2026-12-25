@@ -1,3 +1,7 @@
+// Copyright (C) 2026 Koimsurai
+// SPDX-License-Identifier: AGPL-3.0-only
+// Additional terms under section 7 of the license: see NOTICE.
+
 //! [`Remotes`]: every remote server Arke talks to, and the phones on this PC (`mtp.rs`), behind
 //! one blocking API for background threads. Keeps one SFTP connection per server (reconnecting once
 //! if it dropped) and the idle control connections of FTP servers (`ftp.rs`), the passwords typed
@@ -166,7 +170,8 @@ impl Remotes {
         };
     }
 
-    /// Allows (or takes back) sending the password unencrypted (plain http, FTP) to this location.
+    /// Allows (or takes back) sending the password unencrypted (plain http, FTP) to this location,
+    /// or, for SFTP, taking a server's word signed with SHA-1 ([`RemoteError::OldHostKey`]).
     /// Keyed by origin like passwords are; a private address is not trusted by itself, so this is
     /// per location, never per network.
     pub fn set_insecure_allowed(&self, url: &RemoteUrl, allowed: bool) {
@@ -178,7 +183,7 @@ impl Remotes {
         }
     }
 
-    /// Whether the user allowed unencrypted sign-in to this location.
+    /// Whether the user allowed unencrypted sign-in, or an old signature, for this location.
     pub fn insecure_allowed(&self, url: &RemoteUrl) -> bool {
         self.insecure.lock().contains(&url.origin())
     }
@@ -215,6 +220,7 @@ impl Remotes {
         SshAuth {
             secret: typed.or_else(|| self.secrets.load(url)),
             key_file: self.key_files.lock().get(&origin).cloned(),
+            allow_sha1: self.insecure_allowed(url),
         }
     }
 
@@ -710,7 +716,9 @@ impl Remotes {
     }
 
     /// Uploads `len` bytes from `reader` to `url`, replacing a file of that name (callers pick
-    /// free names first). `source` is only for messages.
+    /// free names first). `source` is the local file read, if any (an empty path when there is
+    /// none): a copy on a phone is dated with the original's last change, not the time of the
+    /// copy.
     pub fn upload_file(
         &self,
         source: &Path,
@@ -719,9 +727,12 @@ impl Remotes {
         len: u64,
         sink: &dyn TransferSink,
     ) -> RemoteResult<()> {
-        let _ = source;
         if url.scheme.is_mtp() {
-            return self.phone_upload(url, reader, len, sink);
+            let modified = (!source.as_os_str().is_empty())
+                .then(|| std::fs::metadata(source).and_then(|m| m.modified()).ok())
+                .flatten();
+            let file = crate::mtp::NewFile { len, modified };
+            return self.phone_upload(url, reader, file, sink);
         }
         if url.scheme.is_dav() {
             let mut last = 0u64;

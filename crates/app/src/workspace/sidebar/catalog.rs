@@ -1,13 +1,16 @@
-//! Sidebar sections for the user catalog: Color Tags, Collections & Smart Folders, Offline Drives,
-//! and quick Duplicate Finder launch.
+// Copyright (C) 2026 hoagio107 (Arke Fork)
+// SPDX-License-Identifier: AGPL-3.0-only
+// Additional terms under section 7 of the license: see NOTICE.
+
+//! Sidebar sections for the user catalog: Collections & Smart Folders, Offline Drives,
+//! Duplicate Finder, and Disk Usage Treemap. Official Tags live in Arke's native tagging UI.
 //!
 //! Styled identically to native sidebar sections (`sections.rs` / `tree.rs`): `section_label`
 //! (14 px semibold, 16 px icon), no hover background on headings, hover-revealed chevron that
 //! collapses/expands, `IconButtonSize::Compact` action buttons on the right, and standard
-//! `h_row_side` / 16 px-icon rows below. Supports drag-and-drop directly onto tags and manual
-//! collections.
+//! `h_row_side` / 16 px-icon rows below. Supports drag-and-drop directly onto manual collections.
 
-use arke_catalog::store::{CollectionId, CollectionKind, TagId};
+use arke_catalog::store::{CollectionId, CollectionKind};
 use gpui::{
     AnyElement, ClickEvent, Context, ElementId, InteractiveElement as _, MouseButton, SharedString,
     div, prelude::*, svg,
@@ -28,123 +31,24 @@ use crate::workspace::{TooltipBelowExt as _, Workspace};
 /// Collapse state for the sidebar's catalog sections.
 #[derive(Default)]
 pub(super) struct CatalogSidebarState {
-    pub(super) tags_collapsed: bool,
     pub(super) cols_collapsed: bool,
     pub(super) offline_collapsed: bool,
 }
 
 impl Sidebar {
-    /// Renders the collapsible Tags, Collections, Offline Drives, and Duplicate Finder sections
-    /// below the standard sidebar sections (omitted in Open/Save picker windows).
+    /// Renders the collapsible Collections, Offline Drives, and Tools sections below the standard
+    /// sidebar sections (omitted in Open/Save picker windows).
     pub(super) fn render_catalog_sections(&self, cx: &mut Context<Self>) -> Vec<AnyElement> {
         let Some(store) = CatalogStore::try_global(cx) else {
             return Vec::new();
         };
         let mut out: Vec<AnyElement> = Vec::new();
-        self.push_tags_section(&mut out, &store, cx);
         self.push_collections_section(&mut out, &store, cx);
         if !store.read(cx).offline_volumes().is_empty() {
             self.push_offline_section(&mut out, &store, cx);
         }
         Self::push_tools_row(&mut out, cx);
         out
-    }
-
-    fn push_tags_section(
-        &self,
-        out: &mut Vec<AnyElement>,
-        store: &gpui::Entity<CatalogStore>,
-        cx: &mut Context<Self>,
-    ) {
-        out.push(section_rule("catalog-tags"));
-        let new_tag_btn = IconButton::new(
-            "sidebar-new-tag",
-            Icon::Plus,
-            t!("catalog.new_tag").into_owned(),
-        )
-        .size(IconButtonSize::Compact)
-        .icon_color(theme::text_subtle())
-        .into_div()
-        .on_click(cx.listener(|this, _: &ClickEvent, window, cx| {
-            let _ = this.workspace.update(cx, |ws, cx| {
-                ws.open_new_tag_modal(Vec::new(), window, cx);
-            });
-        }))
-        .tooltip_below(t!("catalog.new_tag"))
-        .into_any_element();
-
-        out.push(self.catalog_section_header(
-            "catalog-tags-header",
-            Icon::Accent,
-            t!("catalog.tags").into_owned(),
-            self.catalog_ui.tags_collapsed,
-            vec![new_tag_btn],
-            |this, cx| {
-                this.catalog_ui.tags_collapsed = !this.catalog_ui.tags_collapsed;
-                cx.notify();
-            },
-            cx,
-        ));
-        if self.catalog_ui.tags_collapsed {
-            return;
-        }
-        let cat = store.read(cx);
-        let tags = cat.tags();
-        if tags.is_empty() {
-            out.push(
-                div()
-                    .flex_none()
-                    .h(theme::h_row_side())
-                    .flex()
-                    .items_center()
-                    .pl(theme::s_32())
-                    .text_size(theme::fs_12())
-                    .text_color(theme::text_subtle())
-                    .child(t!("catalog.no_tags").into_owned())
-                    .into_any_element(),
-            );
-            return;
-        }
-        let rows: Vec<_> = tags
-            .iter()
-            .map(|tag| (tag.id, tag.name.clone(), tag.color, cat.tag_count(tag.id)))
-            .collect();
-        for (tag_id, tag_name, color, count) in rows {
-            let lead = div()
-                .size(theme::icon())
-                .flex_none()
-                .flex()
-                .items_center()
-                .justify_center()
-                .child(
-                    div()
-                        .size(theme::scaled_px(10.))
-                        .rounded(theme::R_FULL)
-                        .bg(theme::tag_dot(color.key())),
-                )
-                .into_any_element();
-            out.push(catalog_item_row(
-                ("sidebar-tag", tag_id.0),
-                SharedString::from(format!("sidebar-tag-grp-{}", tag_id.0)),
-                lead,
-                tag_name,
-                (count > 0).then_some(count),
-                Some(tag_drop_place(tag_id, &self.workspace)),
-                ("del-tag", tag_id.0),
-                t!("catalog.delete_tag").into_owned(),
-                cx.listener(move |this, _: &ClickEvent, window, cx| {
-                    let _ = this.workspace.update(cx, |ws, cx| {
-                        ws.open_catalog_tag(tag_id, false, window, cx);
-                    });
-                }),
-                cx.listener(move |_, _: &ClickEvent, _, cx| {
-                    cx.stop_propagation();
-                    CatalogStore::global(cx).update(cx, |c, cx| {
-                        c.delete_tag(tag_id, cx);
-                    });
-                }),
-            ));
-        }
     }
 
     fn push_collections_section(
@@ -206,25 +110,20 @@ impl Sidebar {
             .collections()
             .iter()
             .map(|col| {
-                let (art, count, can_drop) = match &col.kind {
-                    CollectionKind::Manual { items } => (
-                        crate::place_art::PlaceArt::CollectionManual,
-                        Some(items.len()),
-                        true,
-                    ),
-                    CollectionKind::Smart { .. } => {
-                        (crate::place_art::PlaceArt::CollectionSmart, None, false)
-                    }
+                let (icon, count, can_drop) = match &col.kind {
+                    CollectionKind::Manual { items } => (Icon::Shelf, Some(items.len()), true),
+                    CollectionKind::Smart { .. } => (Icon::Search, None, false),
                 };
-                (col.id, col.name.clone(), col.color, art, count, can_drop)
+                (col.id, col.name.clone(), col.color, icon, count, can_drop)
             })
             .collect();
-        for (col_id, col_name, color, art, count, can_drop) in rows {
-            let lead = crate::place_icons::icon_toned(
-                art,
-                crate::place_art::PlaceTone::from_tag_key(color.key()),
-                theme::icon(),
-            );
+        for (col_id, col_name, color, icon, count, can_drop) in rows {
+            let lead = svg()
+                .path(icon.path())
+                .size(theme::icon())
+                .flex_none()
+                .text_color(theme::tag_dot(color.key()))
+                .into_any_element();
             out.push(catalog_item_row(
                 ("sidebar-col", col_id.0),
                 SharedString::from(format!("sidebar-col-grp-{}", col_id.0)),
@@ -279,8 +178,7 @@ impl Sidebar {
             .collect();
         for (ix, (vol_id, label)) in rows.into_iter().enumerate() {
             let del_id = vol_id.clone();
-            let lead =
-                crate::place_icons::icon(crate::place_art::PlaceArt::OfflineDrive, theme::icon());
+            let lead = crate::assets::tinted(Icon::Drive, theme::icon(), theme::text_muted());
             out.push(catalog_item_row(
                 ("sidebar-offline", ix),
                 SharedString::from(format!("sidebar-offline-grp-{ix}")),
@@ -340,10 +238,13 @@ impl Sidebar {
                                 ws.open_dedup_page(root, false, window, cx);
                             });
                         }))
-                        .child(crate::place_icons::icon(
-                            crate::place_art::PlaceArt::Duplicates,
-                            theme::icon(),
-                        ))
+                        .child(
+                            svg()
+                                .path(Icon::Copy.path())
+                                .size(theme::icon())
+                                .flex_none()
+                                .text_color(theme::text_muted()),
+                        )
                         .child(
                             div()
                                 .flex_1()
@@ -376,9 +277,10 @@ impl Sidebar {
                                 ws.open_disk_usage_page(root, false, window, cx);
                             });
                         }))
-                        .child(crate::place_icons::icon(
-                            crate::place_art::PlaceArt::Drive,
+                        .child(crate::assets::tinted(
+                            Icon::Drive,
                             theme::icon(),
+                            theme::text_muted(),
                         ))
                         .child(
                             div()
@@ -538,21 +440,6 @@ fn catalog_item_row(
                 ),
         )
         .into_any_element()
-}
-
-fn tag_drop_place(tag_id: TagId, ws: &gpui::WeakEntity<Workspace>) -> DropPlace {
-    DropPlace::new(DropTarget::Shelf, Workspace::tab_target(ws))
-        .key(format!("catalog-tag-{}", tag_id.0))
-        .on_add(move |added, _, cx| {
-            if let Added::Shelf(items) = added {
-                let paths: Vec<_> = items.into_iter().map(|(p, _)| p).collect();
-                if !paths.is_empty() {
-                    CatalogStore::global(cx).update(cx, |c, cx| {
-                        c.add_tag_to_all(&paths, tag_id, cx);
-                    });
-                }
-            }
-        })
 }
 
 fn collection_drop_place(col_id: CollectionId, ws: &gpui::WeakEntity<Workspace>) -> DropPlace {

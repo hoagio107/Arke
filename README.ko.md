@@ -34,7 +34,7 @@ GPU 렌더링, Rust로 작성, 작은 exe 하나.</p>
 | **설치 프로그램** | [arke-setup.exe](https://github.com/Koimsurai/Arke/releases/latest/download/arke-setup.exe) | [arke-arm64-setup.exe](https://github.com/Koimsurai/Arke/releases/latest/download/arke-arm64-setup.exe) |
 | **휴대용** | [arke.exe](https://github.com/Koimsurai/Arke/releases/latest/download/arke.exe) | [arke-arm64.exe](https://github.com/Koimsurai/Arke/releases/latest/download/arke-arm64.exe) |
 
-어느 것인지 모르겠다면, 대부분의 PC는 x64입니다.
+어느 것인지 모르겠다면, 대부분의 PC는 x64입니다. Windows 10 버전 1809, Windows Server 2019 이상이 필요합니다.
 
 [모든 릴리스](https://github.com/Koimsurai/Arke/releases) · [Scoop](#설치) · [Linux 미리 보기](#linux-미리-보기)
 
@@ -306,5 +306,8 @@ Iris라고 부르려고 했습니다. 빠르고 아름다우며, 늘 무언가�
 
 [AGPL-3.0](LICENSE). 서드파티 고지는 [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md)에, 의존성의
 라이선스 전문은 [THIRD_PARTY_LICENSES.md](THIRD_PARTY_LICENSES.md)에 있습니다.
+
+Arke를 포크해서 수정할 수 있습니다. 수정한 버전을 공개할 때는 저작권 표시를 유지하고, 수정한 버전임을
+밝히고, 고유한 이름과 로고를 사용하세요. [NOTICE](NOTICE)와 [TRADEMARK.md](TRADEMARK.md)를 참고하세요.
 
 Copyright © 2026 Koimsurai ([NOTICE](NOTICE))

@@ -1,3 +1,7 @@
+// Copyright (C) 2026 hoagio107 (Arke Fork)
+// SPDX-License-Identifier: AGPL-3.0-only
+// Additional terms under section 7 of the license: see NOTICE.
+
 //! Pure-Rust local-network (LAN) SMB host discovery via WS-Discovery (Windows 10/11) and mDNS
 //! (`_smb._tcp.local.` for NAS, macOS, and Linux Samba servers).
 //!

@@ -1,3 +1,7 @@
+// Copyright (C) 2026 hoagio107 (Arke Fork)
+// SPDX-License-Identifier: AGPL-3.0-only
+// Additional terms under section 7 of the license: see NOTICE.
+
 //! Unified tab page for browsing a Color Tag, a Manual Collection, or a Smart Folder.
 //!
 //! All filesystem metadata probes and smart-folder evaluations run on background threads with
@@ -11,7 +15,7 @@ use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 
 use arke_catalog::store::{
-    CollectionId, CollectionKind, SmartScope, TagColor, TagId, modified_unix, split_display_path,
+    CollectionId, CollectionKind, SmartScope, TagColor, modified_unix, split_display_path,
 };
 use arke_core::filetype::{FileKind, kind_for_path};
 use arke_core::filter::QueryMatcher;
@@ -38,8 +42,6 @@ use crate::theme;
 /// What a [`CatalogView`] displays.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(crate) enum CatalogSource {
-    /// Every file/folder tagged with `TagId` across all drives.
-    Tag(TagId),
     /// A manual collection or dynamic smart folder.
     Collection(CollectionId),
     /// A resolved Windows Library (`.library-ms`) aggregating one or more folders.
@@ -189,15 +191,6 @@ impl CatalogView {
                 let sub = t!("win_library.folder_count", count = folders.len()).into_owned();
                 (name.clone(), TagColor::Amber, Some(sub))
             }
-            CatalogSource::Tag(id) => {
-                let Some(store) = CatalogStore::try_global(cx) else {
-                    return (t!("catalog.tags").into_owned(), TagColor::Blue, None);
-                };
-                store.read(cx).data().tag(*id).map_or_else(
-                    || (t!("catalog.tags").into_owned(), TagColor::Blue, None),
-                    |tag| (tag.name.clone(), tag.color, None),
-                )
-            }
             CatalogSource::Collection(id) => {
                 let Some(store) = CatalogStore::try_global(cx) else {
                     return (t!("catalog.collections").into_owned(), TagColor::Blue, None);
@@ -277,7 +270,7 @@ impl CatalogView {
                 );
                 return;
             }
-            CatalogSource::Tag(_) | CatalogSource::Collection(_) => {}
+            CatalogSource::Collection(_) => {}
         }
         let Some(store) = CatalogStore::try_global(cx) else {
             self.rows.clear();
@@ -288,24 +281,6 @@ impl CatalogView {
         };
         let snapshot = store.read(cx).snapshot();
         match &self.source {
-            CatalogSource::Tag(id) => {
-                if snapshot.tag(*id).is_none() {
-                    cx.emit(CatalogPageEvent::Close);
-                    return;
-                }
-                let paths = snapshot.items_with_tag(*id);
-                self.spawn_rows_load(
-                    serial,
-                    "catalog-resolve",
-                    move || {
-                        paths
-                            .into_iter()
-                            .map(|path| resolve_one(path, &snapshot))
-                            .collect()
-                    },
-                    cx,
-                );
-            }
             CatalogSource::Collection(id) => {
                 let Some(col) = snapshot.collection(*id) else {
                     cx.emit(CatalogPageEvent::Close);
@@ -382,7 +357,15 @@ impl CatalogView {
         let search = GlobalSearch::global(cx).and_then(|g| {
             let g = g.read(cx);
             g.enabled()
-                .then(|| g.search(query_text.clone(), 500, false, cx))
+                .then(|| {
+                    g.search(
+                        query_text.clone(),
+                        500,
+                        false,
+                        arke_core::index_query::BestBy::default(),
+                        cx,
+                    )
+                })
                 .flatten()
         });
         let Some(search) = search else {
@@ -429,12 +412,6 @@ impl CatalogView {
     fn remove_item(&mut self, path: PathBuf, cx: &mut Context<Self>) {
         let store = CatalogStore::global(cx);
         match &self.source {
-            CatalogSource::Tag(id) => {
-                let id = *id;
-                store.update(cx, |cat, cx| {
-                    cat.remove_tag_from(&[path], id, cx);
-                });
-            }
             CatalogSource::Collection(id) => {
                 let id = *id;
                 store.update(cx, |cat, cx| {
@@ -554,9 +531,7 @@ fn evaluate_catalog_smart(
         {
             continue;
         }
-        if !snapshot.matches_tag_filters(&meta.path, &parsed.tags)
-            || !snapshot.matches_note_filter(&meta.path, note_needle)
-        {
+        if !snapshot.matches_note_filter(&meta.path, note_needle) {
             continue;
         }
         let row = resolve_one(meta.path.clone(), snapshot);
@@ -929,7 +904,6 @@ impl Render for CatalogView {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let (title, color, subtitle) = self.header_info(cx);
         let can_remove = match &self.source {
-            CatalogSource::Tag(_) => true,
             CatalogSource::Collection(id) => CatalogStore::try_global(cx).is_some_and(|s| {
                 s.read(cx)
                     .data()
@@ -939,7 +913,6 @@ impl Render for CatalogView {
             CatalogSource::Library { .. } => false,
         };
         let remove_tip = match &self.source {
-            CatalogSource::Tag(_) => t!("catalog.remove_tag").into_owned(),
             CatalogSource::Collection(_) => t!("catalog.remove_from_collection").into_owned(),
             CatalogSource::Library { .. } => String::new(),
         };
@@ -1035,17 +1008,6 @@ impl Workspace {
 
     pub(super) fn catalog_focus(&self, cx: &App) -> Option<FocusHandle> {
         self.pages.catalog.as_ref().map(|p| p.view.focus_handle(cx))
-    }
-
-    /// Opens a color tag's cross-folder view in the current or a new tab.
-    pub(super) fn open_catalog_tag(
-        &mut self,
-        id: TagId,
-        new_tab: bool,
-        window: &mut Window,
-        cx: &mut Context<Self>,
-    ) {
-        self.open_catalog_source(CatalogSource::Tag(id), new_tab, window, cx);
     }
 
     /// Opens a manual collection or smart folder in the current or a new tab.

@@ -1,17 +1,20 @@
-//! Modal dialogs for picking/creating color tags, editing per-file notes, creating manual
-//! collections, and creating smart folders.
+// Copyright (C) 2026 hoagio107 (Arke Fork)
+// SPDX-License-Identifier: AGPL-3.0-only
+// Additional terms under section 7 of the license: see NOTICE.
+
+//! Modal dialogs for editing per-file notes, creating manual collections, and creating smart
+//! folders.
 
 use std::path::PathBuf;
 
-use arke_catalog::store::{SmartScope, TagColor, TagId, split_display_path};
+use arke_catalog::store::{SmartScope, TagColor, split_display_path};
 use gpui::{
     AnyElement, ClickEvent, Context, Entity, FocusHandle, Focusable as _, KeyDownEvent,
-    MouseDownEvent, SharedString, Subscription, Window, div, prelude::*, px, svg,
+    MouseDownEvent, SharedString, Subscription, Window, div, prelude::*,
 };
 use rust_i18n::t;
 
 use super::Workspace;
-use crate::assets::Icon;
 use crate::catalog_store::CatalogStore;
 use crate::components::{
     Button, ButtonSize, ButtonVariant, Dialog, DialogButtons, DialogWidth, field,
@@ -21,12 +24,6 @@ use crate::theme;
 
 /// Which catalog form modal is currently open over the workspace.
 pub(super) enum CatalogModalKind {
-    /// Pick existing tags and/or create a new color tag applied to `targets`.
-    NewTag {
-        targets: Vec<PathBuf>,
-        name: Entity<TextInput>,
-        color: TagColor,
-    },
     /// Edit or clear the user note on `path`.
     EditNote {
         path: PathBuf,
@@ -56,35 +53,6 @@ pub(super) struct CatalogModal {
 }
 
 impl Workspace {
-    /// Opens the tag picker / create modal; when `targets` is non-empty, existing tags are shown
-    /// as clickable toggles at the top and any newly created tag is automatically attached.
-    pub(super) fn open_new_tag_modal(
-        &mut self,
-        targets: Vec<PathBuf>,
-        window: &mut Window,
-        cx: &mut Context<Self>,
-    ) {
-        if let [single] = targets.as_slice() {
-            Self::maybe_recover_ads_for(single.clone(), None, cx);
-        }
-        let placeholder = t!("catalog.tag_name_placeholder").into_owned();
-        let name = cx.new(|cx| TextInput::new(placeholder, cx));
-        let sub = cx.subscribe_in(&name, window, Self::on_catalog_modal_input);
-        let focus = cx.focus_handle();
-        let input_focus = name.read(cx).focus_handle(cx);
-        self.pages.catalog_modal = Some(CatalogModal {
-            kind: CatalogModalKind::NewTag {
-                targets,
-                name,
-                color: TagColor::Blue,
-            },
-            focus,
-            subs: vec![sub],
-        });
-        window.focus(&input_focus, cx);
-        cx.notify();
-    }
-
     /// Opens the "Edit note" modal for `path`.
     pub(super) fn open_edit_note_modal(
         &mut self,
@@ -250,31 +218,6 @@ impl Workspace {
         let store = CatalogStore::global(cx);
         let CatalogModal { kind, focus, subs } = modal;
         let reopen = match kind {
-            CatalogModalKind::NewTag {
-                targets,
-                name,
-                color,
-            } => {
-                let text = name.read(cx).committed_text();
-                // In tag-picker mode (targets non-empty), submitting with a blank name acts as
-                // "Done" after toggling existing tags above.
-                if text.trim().is_empty() && !targets.is_empty() {
-                    None
-                } else {
-                    let ok = store.update(cx, |cat, cx| {
-                        let tag = cat.create_tag(&text, color, cx)?;
-                        if !targets.is_empty() {
-                            cat.add_tag_to_all(&targets, tag.id, cx);
-                        }
-                        Some(tag)
-                    });
-                    ok.is_none().then_some(CatalogModalKind::NewTag {
-                        targets,
-                        name,
-                        color,
-                    })
-                }
-            }
             CatalogModalKind::EditNote { path, note } => {
                 let text = note.read(cx).committed_text();
                 store.update(cx, |cat, cx| cat.set_note(&path, Some(&text), cx));
@@ -342,8 +285,7 @@ impl Workspace {
     fn set_catalog_modal_color(&mut self, color: TagColor, cx: &mut Context<Self>) {
         if let Some(modal) = self.pages.catalog_modal.as_mut() {
             match &mut modal.kind {
-                CatalogModalKind::NewTag { color: c, .. }
-                | CatalogModalKind::NewCollection { color: c, .. }
+                CatalogModalKind::NewCollection { color: c, .. }
                 | CatalogModalKind::NewSmartFolder { color: c, .. } => *c = color,
                 CatalogModalKind::EditNote { .. } => {}
             }
@@ -389,13 +331,6 @@ impl Workspace {
                 this.dismiss_catalog_modal(window, cx);
             }));
         let dialog = match &modal.kind {
-            CatalogModalKind::NewTag {
-                targets,
-                name,
-                color,
-            } => {
-                Self::render_tag_modal(targets, name, *color, &modal.focus, cancel_btn, window, cx)
-            }
             CatalogModalKind::EditNote { path, note } => {
                 Self::render_edit_note_modal(path, note, &modal.focus, cancel_btn, window, cx)
             }
@@ -441,162 +376,6 @@ impl Workspace {
                 .child(dialog)
                 .into_any_element(),
         )
-    }
-
-    fn render_tag_modal(
-        targets: &[PathBuf],
-        name: &Entity<TextInput>,
-        color: TagColor,
-        focus: &FocusHandle,
-        cancel_btn: Button,
-        window: &Window,
-        cx: &mut Context<Self>,
-    ) -> AnyElement {
-        if targets.is_empty() {
-            return Self::render_name_color_modal(
-                "catalog-new-tag",
-                t!("catalog.new_tag_title"),
-                name,
-                color,
-                focus,
-                cancel_btn,
-                window,
-                cx,
-            );
-        }
-        let existing: Vec<(TagId, String, TagColor, bool)> = CatalogStore::try_global(cx)
-            .map_or_default(|s| {
-                let cat = s.read(cx);
-                cat.tags()
-                    .iter()
-                    .map(|tag| {
-                        let all_have = targets.iter().all(|p| cat.has_tag(p, tag.id));
-                        (tag.id, tag.name.clone(), tag.color, all_have)
-                    })
-                    .collect()
-            });
-        let has_typed = !name.read(cx).committed_text().trim().is_empty();
-        let primary_label = if has_typed || existing.is_empty() {
-            t!("catalog.create")
-        } else {
-            t!("window.close")
-        };
-        let save_btn = Button::new("catalog-modal-ok", primary_label)
-            .size(ButtonSize::Regular)
-            .variant(ButtonVariant::Primary)
-            .on_click(cx.listener(|this, _: &ClickEvent, window, cx| {
-                this.submit_catalog_modal(window, cx);
-            }));
-        let picker_section = if existing.is_empty() {
-            None
-        } else {
-            Some(Self::render_existing_tags_picker(existing, targets, cx))
-        };
-        let msg = if targets.len() == 1 {
-            Some(split_display_path(&targets[0]).0)
-        } else {
-            None
-        };
-        let mut dialog = Dialog::new("catalog-new-tag", t!("catalog.add_tag"))
-            .width(DialogWidth::Form)
-            .focus_scope(focus)
-            .on_dismiss(cx.listener(|this, _: &MouseDownEvent, window, cx| {
-                this.dismiss_catalog_modal(window, cx);
-            }))
-            .child(
-                div()
-                    .flex()
-                    .flex_col()
-                    .gap(theme::s_12())
-                    .children(picker_section)
-                    .child(field(name, window, cx))
-                    .child(Self::render_color_picker(color, cx)),
-            )
-            .buttons(DialogButtons::new(cancel_btn, save_btn));
-        if let Some(m) = msg {
-            dialog = dialog.message(m);
-        }
-        dialog.into_any_element()
-    }
-
-    fn render_existing_tags_picker(
-        existing: Vec<(TagId, String, TagColor, bool)>,
-        targets: &[PathBuf],
-        cx: &mut Context<Self>,
-    ) -> AnyElement {
-        let pills: Vec<AnyElement> = existing
-            .into_iter()
-            .map(|(tag_id, tag_name, c, active)| {
-                let paths = targets.to_vec();
-                let dot = theme::tag_dot(c.key());
-                let wash = theme::tag_wash(c.key());
-                div()
-                    .id(("modal-pick-tag", tag_id.0))
-                    .flex()
-                    .items_center()
-                    .gap(theme::s_6())
-                    .px(theme::s_8())
-                    .py(theme::s_4())
-                    .rounded(theme::r_8())
-                    .border_1()
-                    .border_color(if active { dot } else { theme::line() })
-                    .bg(if active { wash } else { theme::wash() })
-                    .hover(|s| s.bg(if active { wash } else { theme::wash_strong() }))
-                    .cursor_pointer()
-                    .text_size(theme::fs_12())
-                    .text_color(theme::text())
-                    .on_click(cx.listener(move |_, _: &ClickEvent, _, cx| {
-                        CatalogStore::global(cx).update(cx, |cat, cx| {
-                            cat.toggle_tag_for_all(&paths, tag_id, cx);
-                        });
-                        cx.notify();
-                    }))
-                    .child(
-                        div()
-                            .size(theme::s_8())
-                            .flex_none()
-                            .rounded(theme::R_FULL)
-                            .bg(dot),
-                    )
-                    .child(tag_name)
-                    .when(active, |d| {
-                        d.child(
-                            svg()
-                                .path(Icon::Check.path())
-                                .size(theme::icon_sm())
-                                .flex_none()
-                                .text_color(dot),
-                        )
-                    })
-                    .into_any_element()
-            })
-            .collect();
-        div()
-            .flex()
-            .flex_col()
-            .gap(theme::s_8())
-            .child(
-                div()
-                    .text_size(theme::fs_12())
-                    .text_color(theme::text_subtle())
-                    .child(t!("catalog.existing_tags").into_owned()),
-            )
-            .child(
-                div()
-                    .flex()
-                    .flex_wrap()
-                    .items_center()
-                    .gap(theme::s_6())
-                    .children(pills),
-            )
-            .child(div().h(px(1.)).w_full().bg(theme::line()))
-            .child(
-                div()
-                    .text_size(theme::fs_12())
-                    .text_color(theme::text_subtle())
-                    .child(t!("catalog.create_new_tag").into_owned()),
-            )
-            .into_any_element()
     }
 
     fn render_name_color_modal(

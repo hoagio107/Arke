@@ -1,3 +1,7 @@
+// Copyright (C) 2026 Koimsurai
+// SPDX-License-Identifier: AGPL-3.0-only
+// Additional terms under section 7 of the license: see NOTICE.
+
 //! GPUI tests for the right-click edit menu of text boxes (rename box, address bar editor).
 
 use gpui::{Focusable as _, Modifiers, MouseButton, MouseDownEvent, MouseUpEvent, point, px};
@@ -628,7 +632,20 @@ fn the_search_box_holding_a_query_takes_clicks_like_a_text_box(cx: &mut TestAppC
     cx.simulate_mouse_down(start, MouseButton::Right, Modifiers::none());
     cx.simulate_mouse_up(start, MouseButton::Right, Modifiers::none());
     cx.run_until_parked();
-    assert!(focused(cx));
+    // The screen reader `focused` reads through hears the box's edit menu, on its first row, with
+    // that row's key (#1842); the box keeps the keys.
+    let row = super::screen::Screen::read(cx)
+        .focused()
+        .map(|n| (n.role().to_owned(), n.json().clone()))
+        .expect("a row is focused");
+    assert_eq!(row.0, "MenuItem");
+    let keys = match input.read_with(cx, |i, _| i.menu_choice()) {
+        Some(E::Undo) => "Ctrl+Z",
+        Some(E::Paste) => "Ctrl+V",
+        other => panic!("another row is first: {other:?}"),
+    };
+    assert_eq!(row.1["aria"]["keyboard_shortcut"], keys, "{}", row.1);
+    assert!(input.read_with(cx, |i, _| i.menu_rows().is_some()));
     assert!(menu_labels(&view, cx).is_none(), "not the list's menu");
     assert_eq!(input.read_with(cx, |i, _| i.selection()), 0..0);
     click_item(E::SelectAll, cx);

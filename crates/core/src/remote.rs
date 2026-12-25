@@ -1,3 +1,7 @@
+// Copyright (C) 2026 Koimsurai
+// SPDX-License-Identifier: AGPL-3.0-only
+// Additional terms under section 7 of the license: see NOTICE.
+
 //! Remote locations (SFTP, WebDAV, FTP, phones and other portable devices over MTP) as paths.
 //!
 //! A remote folder travels through Arke as an ordinary `PathBuf` holding its URL, like
@@ -107,6 +111,12 @@ pub fn is_remote(path: &Path) -> bool {
     path.to_str().is_some_and(|s| split_scheme(s).is_some())
 }
 
+/// Whether `text` starts as an address but names no server or device (`mtp://`, `https://`): there
+/// is nothing to open or list there, and it is no name in a folder either.
+pub fn names_no_target(text: &str) -> bool {
+    split_scheme(text).is_some() && RemoteUrl::parse(text, false).is_none()
+}
+
 /// `text` as an `http(s)://` address a browser could open, where it says nothing of being a WebDAV
 /// location: `dav(s)://` and an address with a user name are one. A page and a WebDAV folder look
 /// the same otherwise, so the caller knows which servers are the user's (#1627).
@@ -120,6 +130,24 @@ pub fn web_address(text: &str) -> Option<RemoteUrl> {
         return None;
     }
     RemoteUrl::parse_input(text).filter(|url| url.user.is_none())
+}
+
+/// A path as the log shows it: a remote location without the user name in its address, since a log
+/// is shared (Report a problem) and `https://alice@host/dir` names who signed in where. Everything
+/// else prints as it is, so this costs a local path no more than `Path::display` does.
+pub struct Logged<'a>(pub &'a Path);
+
+impl fmt::Display for Logged<'_> {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        if let Some(text) = self.0.to_str()
+            && split_scheme(text).is_some()
+            && let Some(url) = RemoteUrl::from_path(self.0)
+            && url.user.is_some()
+        {
+            return write!(f, "{}", RemoteUrl { user: None, ..url });
+        }
+        write!(f, "{}", self.0.display())
+    }
 }
 
 /// `scheme://rest` -> (scheme, rest). Also accepts `scheme:\\rest`, which is what a URL becomes
@@ -428,6 +456,21 @@ mod tests {
         assert_eq!(url("http://h:8080/x").port, 8080);
         assert_eq!(url("davs://h/x").scheme, Scheme::Davs);
         assert_eq!(url("webdav://h/x").to_string(), "http://h/x");
+    }
+
+    /// The log names a location without who signed in to it; other paths print as they are.
+    #[test]
+    fn the_log_leaves_the_user_out_of_an_address() {
+        let logged = |text: &str| Logged(Path::new(text)).to_string();
+        assert_eq!(
+            logged("http://admin@192.168.4.3/dav/a"),
+            "http://192.168.4.3/dav/a"
+        );
+        assert_eq!(logged("sftp://me@corp.com@host:2222"), "sftp://host:2222");
+        assert_eq!(logged("https://host/dav"), "https://host/dav");
+        for same in [r"C:\Users\me@work", "me@host", "sftp://", r"\\nas\share"] {
+            assert_eq!(logged(same), same);
+        }
     }
 
     #[test]

@@ -1,3 +1,7 @@
+// Copyright (C) 2026 hoagio107 (Arke Fork)
+// SPDX-License-Identifier: AGPL-3.0-only
+// Additional terms under section 7 of the license: see NOTICE.
+
 //! Quiet-lane hover read-ahead (`peek.rs`).
 //!
 //! When the pointer rests on a local on-disk subfolder row for 150 ms, a single shared low-priority

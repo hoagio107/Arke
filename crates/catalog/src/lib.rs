@@ -1,3 +1,7 @@
+// Copyright (C) 2026 hoagio107 (Arke Fork)
+// SPDX-License-Identifier: AGPL-3.0-only
+// Additional terms under section 7 of the license: see NOTICE.
+
 //! User file catalog, rich media inspection helpers, BLAKE3 duplicate file detection, and
 //! offline drive snapshots.
 //!

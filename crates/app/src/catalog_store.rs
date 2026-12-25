@@ -1,3 +1,7 @@
+// Copyright (C) 2026 hoagio107 (Arke Fork)
+// SPDX-License-Identifier: AGPL-3.0-only
+// Additional terms under section 7 of the license: see NOTICE.
+
 //! App-wide reactive catalog store: color tags, per-file notes, manual & smart collections, and
 //! offline drive manifest + in-memory snapshot cache.
 //!
@@ -17,7 +21,7 @@ use arke_catalog::offline::{
     load_manifest, load_snapshot,
 };
 use arke_catalog::store::{
-    BadgeSummary, CatalogData, CollectionDef, CollectionId, SmartScope, TagColor, TagDef, TagId,
+    BadgeSummary, CatalogData, CollectionDef, CollectionId, SmartScope, TagColor,
 };
 use gpui::{App, AppContext as _, Context, Entity, Global, Task};
 
@@ -198,39 +202,14 @@ impl CatalogStore {
         self.data.badge_summary(path)
     }
 
-    /// Defined tags in display order.
-    pub(crate) fn tags(&self) -> &[TagDef] {
-        &self.data.tags
-    }
-
     /// Defined manual collections & smart folders in display order.
     pub(crate) fn collections(&self) -> &[CollectionDef] {
         &self.data.collections
     }
 
-    /// Tags applied to `path`.
-    pub(crate) fn tags_for(&self, path: &Path) -> Vec<TagDef> {
-        self.data.tags_for(path)
-    }
-
     /// User note attached to `path`, if any.
     pub(crate) fn note_for(&self, path: &Path) -> Option<&str> {
         self.data.note_for(path)
-    }
-
-    /// Whether `path` has tag `id`.
-    pub(crate) fn has_tag(&self, path: &Path, id: TagId) -> bool {
-        self.data.has_tag(path, id)
-    }
-
-    /// Number of items carrying tag `id` in O(1).
-    pub(crate) fn tag_count(&self, id: TagId) -> usize {
-        self.data.tag_count(id)
-    }
-
-    /// Whether `path` carries every tag in `tags`.
-    pub(crate) fn matches_tag_filters(&self, path: &Path, tags: &[String]) -> bool {
-        self.data.matches_tag_filters(path, tags)
     }
 
     /// Whether `path`'s attached note contains `needle` (case-insensitive).
@@ -281,104 +260,6 @@ impl CatalogStore {
                 }
             });
         }));
-    }
-
-    // ───────────────────────── Tags ─────────────────────────
-
-    pub(crate) fn create_tag(
-        &mut self,
-        name: &str,
-        color: TagColor,
-        cx: &mut Context<Self>,
-    ) -> Option<TagDef> {
-        self.mutate(cx, |d| {
-            let before = d.tags.len();
-            let res = d.create_tag(name, color);
-            (d.tags.len() != before, res)
-        })
-    }
-
-    pub(crate) fn delete_tag(&mut self, id: TagId, cx: &mut Context<Self>) -> bool {
-        let affected = self.data.items_with_tag(id);
-        let changed = self.mutate(cx, |d| {
-            let changed = d.delete_tag(id);
-            (changed, changed)
-        });
-        if changed {
-            self.mirror_ads(&affected, cx);
-        }
-        changed
-    }
-
-    /// Adds tag `id` to every path in `paths` (never removes); returns count newly tagged.
-    pub(crate) fn add_tag_to_all(
-        &mut self,
-        paths: &[PathBuf],
-        id: TagId,
-        cx: &mut Context<Self>,
-    ) -> usize {
-        if paths.is_empty() {
-            return 0;
-        }
-        let added = self.mutate(cx, |d| {
-            let mut added = 0;
-            for p in paths {
-                if d.add_tag(p, id) {
-                    added += 1;
-                }
-            }
-            (added > 0, added)
-        });
-        if added > 0 {
-            self.mirror_ads(paths, cx);
-        }
-        added
-    }
-
-    /// Toggles `id` across `paths`: if every path already has `id`, removes it from all; otherwise
-    /// adds `id` to every path.
-    pub(crate) fn toggle_tag_for_all(
-        &mut self,
-        paths: &[PathBuf],
-        id: TagId,
-        cx: &mut Context<Self>,
-    ) -> bool {
-        if paths.is_empty() {
-            return false;
-        }
-        let all_have = paths.iter().all(|p| self.data.has_tag(p, id));
-        let applied = self.mutate(cx, |d| {
-            let mut changed = false;
-            for p in paths {
-                if all_have {
-                    changed |= d.remove_tag(p, id);
-                } else {
-                    changed |= d.add_tag(p, id);
-                }
-            }
-            (changed, !all_have)
-        });
-        self.mirror_ads(paths, cx);
-        applied
-    }
-
-    pub(crate) fn remove_tag_from(
-        &mut self,
-        paths: &[PathBuf],
-        id: TagId,
-        cx: &mut Context<Self>,
-    ) -> bool {
-        let changed = self.mutate(cx, |d| {
-            let mut changed = false;
-            for p in paths {
-                changed |= d.remove_tag(p, id);
-            }
-            (changed, changed)
-        });
-        if changed {
-            self.mirror_ads(paths, cx);
-        }
-        changed
     }
 
     // ───────────────────────── Notes ─────────────────────────

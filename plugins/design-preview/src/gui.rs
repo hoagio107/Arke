@@ -819,6 +819,7 @@ fn pick_design_file(patterns: &str) -> Option<PathBuf> {
         filter_name: "Design, 3D & CAD files".to_owned(),
         patterns: patterns.to_owned(),
         folder: None,
+        folders: false,
     };
     arke_platform::windows::picker::pick(&req, None)
         .ok()

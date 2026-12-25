@@ -1,3 +1,7 @@
+// Copyright (C) 2026 hoagio107 (Arke Fork)
+// SPDX-License-Identifier: AGPL-3.0-only
+// Additional terms under section 7 of the license: see NOTICE.
+
 //! Opt-in machine-wide (`HKLM`) COM registration for `arke_dialog.dll` so elevated (Administrator)
 //! applications also use Arke's Open / Save dialogs.
 //!

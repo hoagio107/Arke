@@ -17,6 +17,8 @@ settings.dialogs:
   it: "Usa Arke per le finestre Apri e Salva"
   pl: "Używaj Arke w oknach Otwórz i Zapisz"
   uk: "Використовувати Arke для діалогів «Відкрити» та «Зберегти»"
+  cs: "Použít Arke pro dialogy Otevřít a Uložit"
+  sk: "Použiť Arke pre dialógy Otvoriť a Uložiť"
 settings.dialogs_desc:
   en: "Show Arke when other programs ask to open or save files. Programs that add custom controls still use Windows' dialog."
   zh-TW: "其他程式要求開啟或儲存檔案時改用 Arke。含有自訂控制項的程式仍會使用 Windows 對話方塊。"
@@ -33,6 +35,8 @@ settings.dialogs_desc:
   it: "Mostra Arke quando altri programmi chiedono di aprire o salvare file. I programmi con controlli personalizzati continuano a usare la finestra di Windows."
   pl: "Pokazuje Arke, gdy inne programy proszą o otwarcie lub zapisanie plików. Programy z własnymi kontrolkami nadal używają okna Windows."
   uk: "Показувати Arke, коли інші програми просять відкрити або зберегти файли. Програми з власними елементами керування й надалі використовують діалог Windows."
+  cs: "Zobrazit Arke, když jiné programy otevírají nebo ukládají soubory. Programy s vlastními prvky nadále používají dialog Windows."
+  sk: "Zobraziť Arke, keď iné programy otvárajú alebo ukladajú súbory. Programy s vlastnými prvkami naďalej používajú dialóg Windows."
 settings.dialogs_missing_dll:
   en: "arke_dialog.dll was not found beside arke.exe. Place arke_dialog.dll next to Arke to enable this."
   zh-TW: "在 arke.exe 旁找不到 arke_dialog.dll。請將 arke_dialog.dll 放在 Arke 同目錄下以啟用此功能。"
@@ -49,6 +53,8 @@ settings.dialogs_missing_dll:
   it: "arke_dialog.dll non trovato accanto a arke.exe. Posiziona arke_dialog.dll accanto ad Arke per attivare questa opzione."
   pl: "Nie znaleziono pliku arke_dialog.dll obok arke.exe. Umieść arke_dialog.dll obok Arke, aby włączyć tę funkcję."
   uk: "Файл arke_dialog.dll не знайдено поруч із arke.exe. Помістіть arke_dialog.dll біля Arke, щоб увімкнути цю функцію."
+  cs: "Soubor arke_dialog.dll nebyl nalezen vedle arke.exe. Umístěte arke_dialog.dll vedle Arke pro zapnutí této funkce."
+  sk: "Súbor arke_dialog.dll sa nenašiel vedľa arke.exe. Umiestnite arke_dialog.dll vedľa Arke na zapnutie tejto funkcie."
 settings.dialogs_excluded:
   en: "Use Windows' dialog for these programs"
   zh-TW: "這些程式維持使用 Windows 對話方塊"
@@ -65,6 +71,8 @@ settings.dialogs_excluded:
   it: "Usa la finestra di Windows per questi programmi"
   pl: "Używaj okna Windows dla tych programów"
   uk: "Використовувати діалог Windows для цих програм"
+  cs: "Použít dialog Windows pro tyto programy"
+  sk: "Použiť dialóg Windows pre tieto programy"
 settings.dialogs_excluded_desc:
   en: "Listed executables bypass Arke and open the standard Windows dialog directly."
   zh-TW: "清單中的執行檔會略過 Arke，直接開啟標準 Windows 對話方塊。"
@@ -81,6 +89,8 @@ settings.dialogs_excluded_desc:
   it: "Gli eseguibili elencati ignorano Arke e aprono direttamente la finestra standard di Windows."
   pl: "Wymienione programy pomijają Arke i otwierają bezpośrednio standardowe okno Windows."
   uk: "Перелічені програми оминають Arke та відкривають стандартний діалог Windows напряму."
+  cs: "Uvedené spustitelné soubory obejdou Arke a otevřou přímo standardní dialog Windows."
+  sk: "Uvedené spustiteľné súbory obídu Arke a otvoria priamo štandardný dialóg Windows."
 settings.dialogs_excluded_hint:
   en: "app.exe"
   zh-TW: "app.exe"
@@ -97,6 +107,8 @@ settings.dialogs_excluded_hint:
   it: "app.exe"
   pl: "app.exe"
   uk: "app.exe"
+  cs: "app.exe"
+  sk: "app.exe"
 settings.dialogs_excluded_add:
   en: "Add"
   zh-TW: "新增"
@@ -113,6 +125,8 @@ settings.dialogs_excluded_add:
   it: "Aggiungi"
   pl: "Dodaj"
   uk: "Додати"
+  cs: "Přidat"
+  sk: "Pridať"
 settings.dialogs_excluded_remove:
   en: "Remove"
   zh-TW: "移除"
@@ -129,6 +143,8 @@ settings.dialogs_excluded_remove:
   it: "Rimuovi"
   pl: "Usuń"
   uk: "Видалити"
+  cs: "Odebrat"
+  sk: "Odobrať"
 settings.dialogs_show_sidebar:
   en: "Show navigation sidebar in dialogs"
   zh-TW: "在對話方塊中顯示導覽側邊欄"
@@ -145,6 +161,8 @@ settings.dialogs_show_sidebar:
   it: "Mostra barra laterale di navigazione nelle finestre di dialogo"
   pl: "Pokaż pasek boczny nawigacji w oknach dialogowych"
   uk: "Показувати бічну панель навігації в діалогах"
+  cs: "Zobrazit navigační postranní panel v dialozích"
+  sk: "Zobraziť navigačný bočný panel v dialógoch"
 settings.dialogs_show_sidebar_desc:
   en: "Shows Favorites, This PC and Network beside the file list."
   zh-TW: "在檔案清單旁顯示我的最愛、此電腦與網路。"
@@ -161,6 +179,8 @@ settings.dialogs_show_sidebar_desc:
   it: "Mostra Preferiti, Questo PC e Rete accanto all'elenco dei file."
   pl: "Pokazuje Ulubione, Ten komputer i Sieć obok listy plików."
   uk: "Показує «Вибране», «Цей ПК» та «Мережа» поруч зі списком файлів."
+  cs: "Zobrazí Oblíbené, Tento počítač a Síť vedle seznamu souborů."
+  sk: "Zobrazí Obľúbené, Tento počítač a Sieť vedľa zoznamu súborov."
 settings.dialogs_show_tabs:
   en: "Show folder tabs in dialogs"
   zh-TW: "在對話方塊中顯示資料夾分頁"
@@ -177,6 +197,8 @@ settings.dialogs_show_tabs:
   it: "Mostra schede cartelle nelle finestre di dialogo"
   pl: "Pokaż karty folderów w oknach dialogowych"
   uk: "Показувати вкладки папок у діалогах"
+  cs: "Zobrazit karty složek v dialozích"
+  sk: "Zobraziť karty priečinkov v dialógoch"
 settings.dialogs_show_tabs_desc:
   en: "Includes folders already open in Arke as quick tabs at the top of the dialog."
   zh-TW: "將 Arke 已開啟的資料夾作為快速分頁顯示在對話方塊上方。"
@@ -193,6 +215,8 @@ settings.dialogs_show_tabs_desc:
   it: "Include le cartelle già aperte in Arke come schede rapide nella parte superiore della finestra."
   pl: "Dodaje foldery otwarte już w Arke jako szybkie karty u góry okna dialogowego."
   uk: "Додає вже відкриті в Arke папки як швидкі вкладки у верхній частині діалогу."
+  cs: "Zobrazí složky již otevřené v Arke jako rychlé karty v horní části dialogu."
+  sk: "Zobrazí priečinky už otvorené v Arke ako rýchle karty v hornej časti dialógu."
 settings.dialogs_full_toolbar:
   en: "Show full file toolbar in dialogs"
   zh-TW: "在對話方塊中顯示完整檔案工具列"
@@ -209,6 +233,8 @@ settings.dialogs_full_toolbar:
   it: "Mostra barra strumenti completa nelle finestre di dialogo"
   pl: "Pokaż pełny pasek narzędzi plików w oknach dialogowych"
   uk: "Показувати повну панель інструментів у діалогах"
+  cs: "Zobrazit plný panel nástrojů v dialozích"
+  sk: "Zobraziť plný panel nástrojov v dialógoch"
 settings.dialogs_full_toolbar_desc:
   en: "Shows Cut, Copy, Paste, Rename, Delete and Split pane instead of the compact dialog bar."
   zh-TW: "顯示剪下、複製、貼上、重新命名、刪除與分割窗格，取代精簡對話方塊工具列。"
@@ -225,6 +251,8 @@ settings.dialogs_full_toolbar_desc:
   it: "Mostra Taglia, Copia, Incolla, Rinomina, Elimina e Dividi riquadro al posto della barra compatta."
   pl: "Pokazuje Wytnij, Kopiuj, Wklej, Zmień nazwę, Usuń i Podziel panel zamiast kompaktowego paska."
   uk: "Показує «Вирізати», «Копіювати», «Вставити», «Перейменувати», «Видалити» й «Розділити» замість компактної панелі."
+  cs: "Zobrazí Vyjmout, Kopírovat, Vložit, Přejmenovat, Odstranit a Rozdělit místo kompaktní lišty."
+  sk: "Zobrazí Vystrihnúť, Kopírovať, Prilepiť, Premenovať, Odstrániť a Rozdeliť namiesto kompaktnej lišty."
 settings.dialogs_preview_pane:
   en: "Show preview pane in dialogs"
   zh-TW: "在對話方塊中顯示預覽窗格"
@@ -241,6 +269,8 @@ settings.dialogs_preview_pane:
   it: "Mostra riquadro di anteprima nelle finestre di dialogo"
   pl: "Pokaż panel podglądu w oknach dialogowych"
   uk: "Показувати панель попереднього перегляду в діалогах"
+  cs: "Zobrazit podokno náhledu v dialozích"
+  sk: "Zobraziť tablu ukážky v dialógoch"
 settings.dialogs_preview_pane_desc:
   en: "Remembered separately from main Explorer windows."
   zh-TW: "與主檔案總管視窗的預覽窗格分開記憶。"
@@ -257,6 +287,8 @@ settings.dialogs_preview_pane_desc:
   it: "Memorizzato separatamente rispetto alle finestre principali di Esplora file."
   pl: "Zapamiętywane niezależnie od głównych okien Eksploratora."
   uk: "Запам'ятовується окремо від основних вікон провідника."
+  cs: "Pamatuje se odděleně od hlavních oken průzkumníka."
+  sk: "Pamätá sa oddelene od hlavných okien prieskumníka."
 
 picker.open:
   en: "Open"
@@ -274,6 +306,8 @@ picker.open:
   it: "Apri"
   pl: "Otwórz"
   uk: "Відкрити"
+  cs: "Otevřít"
+  sk: "Otvoriť"
 picker.save:
   en: "Save"
   zh-TW: "儲存"
@@ -290,6 +324,8 @@ picker.save:
   it: "Salva"
   pl: "Zapisz"
   uk: "Зберегти"
+  cs: "Uložit"
+  sk: "Uložiť"
 picker.save_as:
   en: "Save As"
   zh-TW: "另存新檔"
@@ -306,6 +342,8 @@ picker.save_as:
   it: "Salva con nome"
   pl: "Zapisz jako"
   uk: "Зберегти як"
+  cs: "Uložit jako"
+  sk: "Uložiť ako"
 picker.select_folder:
   en: "Select Folder"
   zh-TW: "選取資料夾"
@@ -322,6 +360,8 @@ picker.select_folder:
   it: "Seleziona cartella"
   pl: "Wybierz folder"
   uk: "Вибрати папку"
+  cs: "Vybrat složku"
+  sk: "Vybrať priečinok"
 picker.cancel:
   en: "Cancel"
   zh-TW: "取消"
@@ -338,6 +378,8 @@ picker.cancel:
   it: "Annulla"
   pl: "Anuluj"
   uk: "Скасувати"
+  cs: "Zrušit"
+  sk: "Zrušiť"
 picker.file_name:
   en: "File name"
   zh-TW: "檔案名稱"
@@ -354,6 +396,8 @@ picker.file_name:
   it: "Nome file"
   pl: "Nazwa pliku"
   uk: "Ім'я файлу"
+  cs: "Název souboru"
+  sk: "Názov súboru"
 picker.folder_name:
   en: "Folder name"
   zh-TW: "資料夾名稱"
@@ -370,6 +414,8 @@ picker.folder_name:
   it: "Nome cartella"
   pl: "Nazwa folderu"
   uk: "Назва папки"
+  cs: "Název složky"
+  sk: "Názov priečinka"
 picker.file_type:
   en: "File type"
   zh-TW: "檔案類型"
@@ -386,6 +432,8 @@ picker.file_type:
   it: "Tipo di file"
   pl: "Typ pliku"
   uk: "Тип файлу"
+  cs: "Typ souboru"
+  sk: "Typ súboru"
 picker.pin_folder:
   en: "Always start %{app} in this folder"
   zh-TW: "總是讓 %{app} 從這個資料夾開始"
@@ -402,6 +450,8 @@ picker.pin_folder:
   it: "Avvia sempre %{app} in questa cartella"
   pl: "Zawsze uruchamiaj %{app} w tym folderze"
   uk: "Завжди відкривати %{app} у цій папці"
+  cs: "Vždy otevírat %{app} v této složce"
+  sk: "Vždy otvárať %{app} v tomto priečinku"
 picker.unpin_folder:
   en: "Stop starting %{app} in this folder"
   zh-TW: "取消固定 %{app} 的起始資料夾"
@@ -418,6 +468,8 @@ picker.unpin_folder:
   it: "Non avviare più %{app} in questa cartella"
   pl: "Przestań uruchamiać %{app} w tym folderze"
   uk: "Більше не відкривати %{app} у цій папці"
+  cs: "Přestat otevírat %{app} v této složce"
+  sk: "Prestať otvárať %{app} v tomto priečinku"
 picker.use_windows_dialog:
   en: "Use Windows' dialog for %{app}"
   zh-TW: "讓 %{app} 使用 Windows 的對話方塊"
@@ -434,6 +486,8 @@ picker.use_windows_dialog:
   it: "Usa la finestra di Windows per %{app}"
   pl: "Używaj okna Windows dla %{app}"
   uk: "Використовувати діалог Windows для %{app}"
+  cs: "Použít dialog Windows pro %{app}"
+  sk: "Použiť dialóg Windows pre %{app}"
 picker.choose_folder_first:
   en: "Open a folder first"
   zh-TW: "請先開啟資料夾"
@@ -450,6 +504,8 @@ picker.choose_folder_first:
   it: "Apri prima una cartella"
   pl: "Najpierw otwórz folder"
   uk: "Спочатку відкрийте папку"
+  cs: "Nejprve otevřete složku"
+  sk: "Najprv otvorte priečinok"
 picker.file_not_found:
   en: "File not found"
   zh-TW: "找不到檔案"
@@ -466,6 +522,8 @@ picker.file_not_found:
   it: "File non trovato"
   pl: "Nie znaleziono pliku"
   uk: "Файл не знайдено"
+  cs: "Soubor nenalezen"
+  sk: "Súbor sa nenašiel"
 picker.invalid_name:
   en: "That name can't be used on Windows"
   zh-TW: "Windows 上無法使用此名稱"
@@ -482,6 +540,8 @@ picker.invalid_name:
   it: "Questo nome non può essere usato su Windows"
   pl: "Tej nazwy nie można użyć w systemie Windows"
   uk: "Це ім'я не можна використовувати у Windows"
+  cs: "Tento název nelze ve Windows použít"
+  sk: "Tento názov nemožno vo Windows použiť"
 picker.overwrite_title:
   en: "Replace existing file?"
   zh-TW: "要取代現有檔案嗎？"
@@ -498,6 +558,8 @@ picker.overwrite_title:
   it: "Sostituire il file esistente?"
   pl: "Zastąpić istniejący plik?"
   uk: "Замінити наявний файл?"
+  cs: "Nahradit existující soubor?"
+  sk: "Nahradiť existujúci súbor?"
 picker.overwrite_message:
   en: "%{name} already exists. Replacing it will overwrite its contents."
   zh-TW: "%{name} 已存在。取代將會覆寫其內容。"
@@ -514,6 +576,8 @@ picker.overwrite_message:
   it: "%{name} esiste già. Sostituendolo il contenuto attuale verrà sovrascritto."
   pl: "Plik %{name} już istnieje. Zastąpienie spowoduje nadpisanie jego zawartości."
   uk: "Файл %{name} уже існує. Заміна перезапише його вміст."
+  cs: "Soubor %{name} již existuje. Nahrazením se přepíše jeho obsah."
+  sk: "Súbor %{name} už existuje. Nahradením sa prepíše jeho obsah."
 picker.replace:
   en: "Replace"
   zh-TW: "取代"
@@ -530,6 +594,8 @@ picker.replace:
   it: "Sostituisci"
   pl: "Zastąp"
   uk: "Замінити"
+  cs: "Nahradit"
+  sk: "Nahradiť"
 picker.customize:
   en: "Customize dialog"
   zh-TW: "自訂對話方塊"
@@ -546,6 +612,8 @@ picker.customize:
   it: "Personalizza finestra"
   pl: "Dostosuj okno dialogowe"
   uk: "Налаштувати діалог"
+  cs: "Přizpůsobit dialog"
+  sk: "Prispôsobiť dialóg"
 picker.opt_sidebar:
   en: "Navigation sidebar"
   zh-TW: "導覽側邊欄"
@@ -562,6 +630,8 @@ picker.opt_sidebar:
   it: "Barra laterale di navigazione"
   pl: "Pasek boczny nawigacji"
   uk: "Бічна панель навігації"
+  cs: "Navigační postranní panel"
+  sk: "Navigačný bočný panel"
 picker.opt_tabs:
   en: "Folder tabs"
   zh-TW: "資料夾分頁"
@@ -578,6 +648,8 @@ picker.opt_tabs:
   it: "Schede cartelle"
   pl: "Karty folderów"
   uk: "Вкладки папок"
+  cs: "Karty složek"
+  sk: "Karty priečinkov"
 picker.opt_full_toolbar:
   en: "Full file toolbar"
   zh-TW: "完整檔案工具列"
@@ -594,6 +666,8 @@ picker.opt_full_toolbar:
   it: "Barra strumenti file completa"
   pl: "Pełny pasek narzędzi plików"
   uk: "Повна панель інструментів"
+  cs: "Plný panel nástrojů"
+  sk: "Plný panel nástrojov"
 picker.opt_preview:
   en: "Preview pane"
   zh-TW: "預覽窗格"
@@ -610,3 +684,5 @@ picker.opt_preview:
   it: "Riquadro anteprima"
   pl: "Panel podglądu"
   uk: "Панель попереднього перегляду"
+  cs: "Podokno náhledu"
+  sk: "Tabla ukážky"

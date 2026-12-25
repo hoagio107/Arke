@@ -1,3 +1,7 @@
+// Copyright (C) 2026 hoagio107 (Arke Fork)
+// SPDX-License-Identifier: AGPL-3.0-only
+// Additional terms under section 7 of the license: see NOTICE.
+
 //! Modal dialog for PowerRename-style bulk renaming with live preview, wildcard captures,
 //! dynamic tokens (`{n}`, `{name}`, `{ext}`, `{parent}`, `{date}`), conflict validation, and
 //! full Ctrl+Z undo via `FileOp::RenameMany`.

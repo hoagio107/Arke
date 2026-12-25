@@ -1,3 +1,7 @@
+// Copyright (C) 2026 hoagio107 (Arke Fork)
+// SPDX-License-Identifier: AGPL-3.0-only
+// Additional terms under section 7 of the license: see NOTICE.
+
 //! Wire protocol and pure helpers shared between `arke_dialog.dll` and `arke.exe`.
 //!
 //! Messages travel over a local named pipe as a little-endian `u32` byte length followed by that

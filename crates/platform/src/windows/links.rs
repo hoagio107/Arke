@@ -1,3 +1,7 @@
+// Copyright (C) 2026 hoagio107 (Arke Fork)
+// SPDX-License-Identifier: AGPL-3.0-only
+// Additional terms under section 7 of the license: see NOTICE.
+
 //! Native Windows NTFS links (Hard Link, Directory Junction, Symbolic Link) and custom folder
 //! icons via `desktop.ini` + `SHChangeNotify`.
 //!
