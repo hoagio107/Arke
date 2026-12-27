@@ -1482,7 +1482,8 @@ impl Workspace {
         let menu = self.menu.as_ref()?;
         let owner = menu.popup.owner();
         let open = self.open_sub_menu_row(cx);
-        let places = Arc::clone(&self.active_view().read(cx).places);
+        let active = self.active_view().read(cx);
+        let (places, known) = (Arc::clone(&active.places), Arc::clone(&active.known));
         let mut rows: Vec<AnyElement> = Vec::with_capacity(menu.items.len() * 2);
         for (ix, (label, action)) in menu.items.iter().enumerate() {
             if line_before(&menu.items, ix) {
@@ -1501,9 +1502,10 @@ impl Workspace {
             let action = action.clone();
             let history = match &action {
                 SidebarAction::HistoryJump { loc, .. }
-                | SidebarAction::TimelineStep { loc, .. } => {
-                    Some(loc.as_folder().and_then(|path| Root::of(path, &places)))
-                }
+                | SidebarAction::TimelineStep { loc, .. } => Some(
+                    loc.as_folder()
+                        .and_then(|path| Root::of(path, &places, &known)),
+                ),
                 _ => None,
             };
             // Where a history folder is, so two folders of the same name tell apart.
@@ -1513,8 +1515,8 @@ impl Workspace {
             // "Expand to open folder" in the menu of the sidebar's empty space has its check, and
             // "Show all as list" in the Favorites heading's.
             let checked = menu_checked(&action);
-            // A history folder is drawn as a folder, or as the drive or server it is; the other
-            // rows get their command's icon.
+            // A history folder is drawn as a folder, or as the drive, server or known folder it is;
+            // the other rows get their command's icon.
             let glyph = if history.is_some() {
                 None
             } else {

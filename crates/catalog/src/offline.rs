@@ -209,17 +209,14 @@ fn snapshot_path(base_dir: &Path, id: &VolumeId) -> Result<PathBuf, OfflineError
 }
 
 pub(crate) fn is_symlink_or_junction(ft: &std::fs::FileType) -> bool {
-    if ft.is_symlink() {
-        return true;
-    }
     #[cfg(windows)]
     {
         use std::os::windows::fs::FileTypeExt as _;
-        ft.is_symlink_dir() || ft.is_symlink_file()
+        ft.is_symlink() || ft.is_symlink_dir() || ft.is_symlink_file()
     }
     #[cfg(not(windows))]
     {
-        false
+        ft.is_symlink()
     }
 }
 

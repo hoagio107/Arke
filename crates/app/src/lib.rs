@@ -297,7 +297,9 @@ pub fn run() -> std::process::ExitCode {
     let mut args = parse_args();
     // As the folder handler the shell hands over every folder, virtual ones included: what Arke
     // can't show goes to Explorer right away, before anything is initialized.
-    if let Some(target) = args.path.as_deref().and_then(Path::to_str) {
+    // Not a place Arke wrote itself for a new window of its own (`instance::PLACE_ARG`).
+    let asked = args.path.as_deref().filter(|_| !args.own_place);
+    if let Some(target) = asked.and_then(Path::to_str) {
         if let Some(resolved) = resolve_cli_virtual_target(target) {
             args.path = Some(resolved);
         } else {
@@ -418,6 +420,21 @@ fn hand_to_explorer(target: &str) {
             }
         }
     }
+}
+
+/// Once the resident Arke has `path` to show: a print server goes to File Explorer too (#2142),
+/// as from Arke's COM class (`folder_com.rs`). Asked on a thread of its own, as this one is
+/// marked as the UI thread.
+#[cfg(windows)]
+fn hand_over_print_server(path: &Path) {
+    std::thread::scope(|scope| {
+        let ask = || {
+            let probe = platform::sys::SystemNetProbe;
+            open_request::hand_over_print_server(&probe, path, hand_to_explorer);
+        };
+        // Ignored: had it failed, Arke's window would still be there with the server.
+        let _ = scope.spawn(ask).join();
+    });
 }
 
 #[expect(
@@ -568,6 +585,10 @@ fn app_main(mut args: Args) {
         };
         match hand_off(&request) {
             HandOff::Done => {
+                #[cfg(windows)]
+                if let Some(server) = args.path.as_deref() {
+                    hand_over_print_server(server);
+                }
                 // A "Show in folder" caller may still be selecting: stay until the stand-in
                 // shell window is done.
                 if let Some(linger) = linger {

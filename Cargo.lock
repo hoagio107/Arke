@@ -336,10 +336,11 @@ dependencies = [
 
 [[package]]
 name = "arke-app"
-version = "0.15.0"
+version = "0.15.1"
 dependencies = [
  "accesskit",
  "arke-catalog",
+ "arke-channel",
  "arke-core",
  "arke-dialog",
  "arke-indexd",
@@ -354,7 +355,6 @@ dependencies = [
  "embed-resource",
  "env_logger",
  "flate2",
- "flume",
  "foldhash",
  "gpui-pre",
  "gpui-pre-platform",
@@ -384,7 +384,7 @@ dependencies = [
 
 [[package]]
 name = "arke-catalog"
-version = "0.15.0"
+version = "0.15.1"
 dependencies = [
  "arke-core",
  "blake3",
@@ -396,14 +396,21 @@ dependencies = [
 ]
 
 [[package]]
+name = "arke-channel"
+version = "0.0.0"
+dependencies = [
+ "flume",
+]
+
+[[package]]
 name = "arke-core"
 version = "0.0.0"
 dependencies = [
  "aho-corasick",
+ "arke-channel",
  "arke-formats",
  "crc32fast",
  "flate2",
- "flume",
  "hashbrown 0.16.1",
  "ignore",
  "image",
@@ -435,13 +442,13 @@ dependencies = [
 
 [[package]]
 name = "arke-design-preview"
-version = "0.15.0"
+version = "0.15.1"
 dependencies = [
+ "arke-channel",
  "arke-formats",
  "arke-platform",
  "arke-ui",
  "base64 0.22.1",
- "flume",
  "gpui-pre",
  "gpui-pre-platform",
  "image",
@@ -453,7 +460,7 @@ dependencies = [
 
 [[package]]
 name = "arke-dialog"
-version = "0.15.0"
+version = "0.15.1"
 dependencies = [
  "embed-resource",
  "parking_lot",
@@ -478,11 +485,11 @@ dependencies = [
 
 [[package]]
 name = "arke-indexd"
-version = "0.15.0"
+version = "0.15.1"
 dependencies = [
+ "arke-channel",
  "arke-core",
  "env_logger",
- "flume",
  "libc",
  "log",
  "parking_lot",
@@ -503,12 +510,12 @@ version = "0.0.0"
 name = "arke-platform"
 version = "0.0.0"
 dependencies = [
+ "arke-channel",
  "arke-core",
  "arke-lang",
  "arke-remote",
  "crc32fast",
  "encoding_rs",
- "flume",
  "image",
  "ksni",
  "libc",
@@ -534,10 +541,10 @@ dependencies = [
 name = "arke-remote"
 version = "0.0.0"
 dependencies = [
+ "arke-channel",
  "arke-core",
  "base64 0.22.1",
  "encoding_rs",
- "flume",
  "jiff",
  "log",
  "num-bigint 0.5.1",
@@ -576,7 +583,7 @@ dependencies = [
 name = "arke-video"
 version = "0.0.0"
 dependencies = [
- "flume",
+ "arke-channel",
  "libc",
  "log",
  "serde",

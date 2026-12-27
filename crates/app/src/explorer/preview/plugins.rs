@@ -572,10 +572,9 @@ fn spawn_worker(entry: &PluginEntry) -> std::io::Result<WorkerProcess> {
         .stdout(Stdio::piped())
         .stderr(Stdio::null());
     #[cfg(windows)]
-    let prepared = crate::platform::sys::as_background_helper(&mut command);
+    let mut child = crate::platform::sys::start_background_helper(&mut command)?;
     #[cfg(not(windows))]
-    let prepared = crate::platform::sys::without_console(&mut command);
-    let mut child = prepared.spawn()?;
+    let mut child = crate::platform::sys::without_console(&mut command).spawn()?;
     crate::platform::sys::end_with_arke(&child);
     let (Some(stdin), Some(stdout)) = (child.stdin.take(), child.stdout.take()) else {
         let _ = child.kill();
