@@ -1,52 +1,20 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32" width="32" height="32">
+<svg xmlns="http://www.w3.org/2000/svg" width="32" height="32" viewBox="48 48 750.66 750.66" fill-rule="evenodd" clip-rule="evenodd">
   <defs>
-    <!-- Front pocket silhouette aligned cleanly to the 32 px pixel grid for crisp 16-40 px icons -->
-    <path id="pocket"
-      d="M 3.5 9.5
-         H 13.5
-         C 15 9.5 16 10.2 17 11.4
-         L 18 12.6
-         C 18.8 13.5 19.6 13.8 21 13.8
-         H 28.5
-         C 30 13.8 30.8 14.8 30.6 16.3
-         L 29.4 25.6
-         C 29.1 27.1 28 28 26.5 28
-         H 5.5
-         C 4 28 2.9 27.1 2.6 25.6
-         L 1.5 11.8
-         C 1.4 10.4 2.2 9.5 3.5 9.5 Z"/>
-    <clipPath id="pocketClip"><use href="#pocket"/></clipPath>
-    <linearGradient id="pocketGrad" x1="0" y1="0" x2="0" y2="1">
-      <stop offset="0" stop-color="#FDE047"/>
-      <stop offset="0.48" stop-color="#FACC15"/>
-      <stop offset="1" stop-color="#DFA006"/>
+    <linearGradient id="frontBodyGrad" gradientUnits="userSpaceOnUse" x1="423.33" y1="728.73" x2="423.33" y2="261">
+      <stop offset="0" stop-color="#F6932B"/>
+      <stop offset="0.35" stop-color="#F6A932"/>
+      <stop offset="1" stop-color="#F6C03A"/>
     </linearGradient>
-    <radialGradient id="frost" cx="0.45" cy="0.32" r="0.56">
-      <stop offset="0" stop-color="#FFFDF0" stop-opacity="0.68"/>
-      <stop offset="0.6" stop-color="#FEF08A" stop-opacity="0.24"/>
-      <stop offset="1" stop-color="#DFA006" stop-opacity="0"/>
-    </radialGradient>
   </defs>
-
-  <!-- Back plate in rich golden-yellow so white papers pop cleanly at 16 px -->
-  <rect x="2.8" y="4.5" width="26.4" height="23" rx="2.6" fill="#CF9106"/>
-
-  <!-- White document sheets peeking cleanly above the front pocket -->
-  <rect x="13" y="5.8" width="11.5" height="14" rx="1.4" fill="#EAEAF0"/>
-  <g transform="translate(11.5 14) rotate(-8) translate(-11.5 -14)">
-    <rect x="5.2" y="5.2" width="13.2" height="16" rx="1.6" fill="#FFFFFF"/>
-    <rect x="7.2" y="7.8" width="9.2" height="1.4" rx="0.7" fill="#C4C4CE"/>
-  </g>
-
-  <!-- Front bright-yellow translucent pocket -->
-  <use href="#pocket" fill="url(#pocketGrad)"/>
-  <g clip-path="url(#pocketClip)">
-    <!-- Soft frosted paper glow through the yellow pocket -->
-    <use href="#pocket" fill="url(#frost)"/>
-    <!-- Crisp bright top lip along the tab notch -->
-    <path d="M 1.8 11.4 C 1.8 10.3 2.5 9.8 3.6 9.8 H 13.5 C 14.9 9.8 15.8 10.4 16.8 11.6 L 17.8 12.8 C 18.6 13.7 19.5 14.1 20.9 14.1 H 28.4 C 29.6 14.1 30.3 14.8 30.3 16"
-      fill="none" stroke="#FFFCE2" stroke-width="1" stroke-linecap="round"/>
-  </g>
-  <!-- Crisp golden-ochre edge so 16 px stays sharp on white light-mode taskbars -->
-  <use href="#pocket" fill="none" stroke="#A66B00" stroke-opacity="0.52" stroke-width="0.75"/>
+  <!-- Slightly deeper warm gold back flap so white sheets read sharply at 16–32 px -->
+  <path fill="#E8AE26" d="M446.07 142.38c8.48,-14.62 24.31,-24.45 42.42,-24.45l232.92 0c22.41,0 40.58,18.17 40.58,40.58l0 201.63 -677.32 0 0 -150.2c0,-22.42 18.17,-40.58 40.58,-40.58l277.03 0c18.12,0 33.94,-9.83 42.42,-24.45 0.48,-0.83 0.94,-1.67 1.37,-2.53z"/>
+  <!-- Crisp stacked white sheets -->
+  <path fill="#E8E8E4" d="M163.39 186l519.88 0c10.1,0 18.36,8.26 18.36,18.36l0 215.26 -556.6 0 0 -215.26c0,-10.1 8.26,-18.36 18.36,-18.36z"/>
+  <path fill="#FFFFFF" d="M130.31 218l586.04 0c10.1,0 18.36,8.26 18.36,18.36l0 210.56 -622.76 0 0 -210.56c0,-10.1 8.26,-18.36 18.36,-18.36z"/>
+  <!-- Front golden-orange folder body -->
+  <path fill="url(#frontBodyGrad)" d="M470.39 285.46c-8.48,-14.62 -24.3,-24.45 -42.42,-24.45l-302.72 0c-22.41,0 -40.58,18.16 -40.58,40.58l0 386.56c0,22.41 18.17,40.58 40.58,40.58 0.78,-0.1 2.41,-0.2 4.8,-0.28 58.37,-2.1 575.08,0.21 590.99,0.28 0.12,0 0.25,0 0.37,0 22.41,0 40.58,-18.17 40.58,-40.58l0 -335.14c0,-22.41 -18.17,-40.58 -40.58,-40.58l-207.23 0c-18.11,0 -33.94,-9.83 -42.42,-24.44 -0.48,-0.83 -0.94,-1.68 -1.37,-2.53z"/>
+  <!-- Three signature red dots (slightly enlarged for crisp readability at 16–32 px) -->
+  <rect x="526" y="340" width="58" height="58" rx="18" fill="#E32F34"/>
+  <rect x="604" y="340" width="58" height="58" rx="18" fill="#E32F34"/>
+  <rect x="682" y="340" width="58" height="58" rx="18" fill="#E32F34"/>
 </svg>
