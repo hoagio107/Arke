@@ -106,8 +106,57 @@ impl Explorer {
                 text.push_str(" · ");
                 text.push_str(&t!("sel.created", date = date.to_string()));
             }
+        } else if count == 2
+            && !self.search.mode
+            && let Some(diff) = self.two_file_comparison_text()
+        {
+            text.push_str(" · ");
+            text.push_str(&diff);
         }
         Some(text)
+    }
+
+    /// When exactly two files are selected, summarizes which is newer and which is larger.
+    fn two_file_comparison_text(&self) -> Option<String> {
+        let view = self.view()?;
+        let mut files = view
+            .iter()
+            .filter(|e| !e.is_dir_like() && self.selection.contains(&e.name));
+        let a = files.next()?;
+        let b = files.next()?;
+        if files.next().is_some() {
+            return None;
+        }
+        let mut parts: Vec<String> = Vec::new();
+        if let (Some(ma), Some(mb)) = (a.modified, b.modified) {
+            if ma > mb {
+                parts.push(t!("sel.compare_newer", name = a.name.as_ref()).into_owned());
+            } else if mb > ma {
+                parts.push(t!("sel.compare_newer", name = b.name.as_ref()).into_owned());
+            }
+        }
+        match a.size.cmp(&b.size) {
+            std::cmp::Ordering::Greater => parts.push(
+                t!(
+                    "sel.compare_larger",
+                    name = a.name.as_ref(),
+                    diff = format_size(a.size - b.size)
+                )
+                .into_owned(),
+            ),
+            std::cmp::Ordering::Less => parts.push(
+                t!(
+                    "sel.compare_larger",
+                    name = b.name.as_ref(),
+                    diff = format_size(b.size - a.size)
+                )
+                .into_owned(),
+            ),
+            std::cmp::Ordering::Equal => {
+                parts.push(t!("sel.compare_same_size").into_owned());
+            }
+        }
+        (!parts.is_empty()).then(|| parts.join(" · "))
     }
 
     /// The status row along the bottom of the paper, under the list. Always drawn while the

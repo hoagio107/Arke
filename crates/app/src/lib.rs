@@ -790,7 +790,7 @@ fn app_main(mut args: Args) {
         // or not; only the resident Arke decides whether the folder verbs call it.
         if bench.is_none() {
             platform::takeover::follow_registration(&store, resident, cx);
-            follow_dialog_setting(&store, cx);
+            follow_dialog_setting(&store, resident, &services, cx);
         }
         if bench.is_none() {
             follow_jump_list(&store, cx);
@@ -831,6 +831,7 @@ fn app_main(mut args: Args) {
                 platform::takeover::give_back_on_quit(update_quiet::quit_reason(), cx);
                 update_quiet::on_quit(cx);
                 explorer::preview_plugins::shutdown_all_workers();
+                arke_platform::legacy_dialog::stop();
                 platform::sys::before_quit();
                 // The process ends right after: the last lines (why it quit) go in the file first.
                 crashlog::flush(Duration::from_millis(200));
@@ -882,6 +883,12 @@ fn app_main(mut args: Args) {
         if let Some(text) = start_search.filter(|_| first_window_opened) {
             search_computer(cx, text);
         }
+        droppable::register(cx, "hover peek", |_, _| {
+            explorer::peek::drop_all_caches();
+        });
+        droppable::register(cx, "preview plugins", |_, reason| {
+            explorer::preview_plugins::drop_caches(reason == droppable::Reason::NoWindow);
+        });
         if let Some(listener) = listener {
             start_resident_service(cx, listener, services, api_queue);
             resident::watch(cx);

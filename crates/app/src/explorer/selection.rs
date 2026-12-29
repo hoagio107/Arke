@@ -604,8 +604,88 @@ impl Explorer {
             self.reset_filter(cx);
             self.resolve_cursor();
         } else {
+            self.remember_previous_selection();
             self.selection.clear();
             self.drop_level_pick();
+        }
+        cx.notify();
+    }
+
+    /// Snapshots the current non-empty selection so `Ctrl+Alt+A` can bring it back after a stray
+    /// click.
+    pub(super) fn remember_previous_selection(&mut self) {
+        if self.selection.is_empty() {
+            return;
+        }
+        let Some(view) = self.view() else {
+            return;
+        };
+        let names: Vec<Arc<str>> = view
+            .iter()
+            .filter(|e| self.selection.contains(&e.name))
+            .map(|e| Arc::clone(&e.name))
+            .collect();
+        if !names.is_empty() {
+            self.previous_selection = names;
+        }
+    }
+
+    /// `Ctrl+J`: selects and scrolls to the item with the most recent modification timestamp.
+    pub(super) fn jump_to_newest(
+        &mut self,
+        _: &super::JumpToNewest,
+        _: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        if self.search.mode {
+            return;
+        }
+        let Some(view) = self.view() else {
+            return;
+        };
+        let Some((ix, _)) = view
+            .iter()
+            .enumerate()
+            .filter_map(|(i, e)| e.modified.map(|m| (i, m)))
+            .max_by_key(|&(_, m)| m)
+        else {
+            return;
+        };
+        self.remember_previous_selection();
+        self.selection.select_only(&view, ix);
+        self.cursor = Some(ix);
+        self.scroll_to_cursor = Some(ScrollStrategy::Center);
+        self.preview.update(cx, |p, _| p.request_immediate());
+        cx.notify();
+    }
+
+    /// `Ctrl+Alt+A`: restores the previous non-empty selection in the current folder.
+    pub(super) fn restore_selection(
+        &mut self,
+        _: &super::RestoreSelection,
+        _: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        if self.search.mode || self.previous_selection.is_empty() {
+            return;
+        }
+        let Some(view) = self.view() else {
+            return;
+        };
+        let restored: Vec<Arc<str>> = self
+            .previous_selection
+            .iter()
+            .filter(|name| view.iter().any(|e| &e.name == *name))
+            .cloned()
+            .collect();
+        if restored.is_empty() {
+            return;
+        }
+        self.remember_previous_selection();
+        self.selection.select_names(restored.clone());
+        if let Some(first_ix) = view.iter().position(|e| e.name == restored[0]) {
+            self.cursor = Some(first_ix);
+            self.scroll_to_cursor = Some(ScrollStrategy::Nearest);
         }
         cx.notify();
     }
@@ -1040,6 +1120,9 @@ impl Explorer {
         if self.search.mode {
             self.search_press(ix, m, event.click_count);
         } else if let Some(view) = self.view() {
+            if !m.control && !m.shift && self.selection.len() > 1 {
+                self.remember_previous_selection();
+            }
             self.similar.unfocus();
             self.press.on_release =
                 press_selection(&mut self.selection, &view, ix, m, event.click_count)
@@ -1049,6 +1132,7 @@ impl Explorer {
             }
             self.cursor = Some(ix);
             self.scroll_to_cursor = None;
+            self.preview.update(cx, |p, _| p.request_immediate());
         }
         // Double-click opens. In single-click mode, opening happens on release (`on_row_click`), so
         // don't open again here: the second click would land on whatever is under the cursor in

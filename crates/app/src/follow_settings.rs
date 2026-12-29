@@ -539,13 +539,30 @@ fn apply_language(locale: &str, cx: &mut App) {
     }
 }
 
-/// "Open and Save dialogs": keeps Windows' per-user COM registration (`arke_dialog.dll`) and
-/// `%LOCALAPPDATA%\Arke\dialog-windows-apps.txt` in step with `Settings::replace_file_dialogs`
-/// and `Settings::dialog_windows_apps`. Runs on background threads; never touches the system in
-/// portable mode.
-pub(crate) fn follow_dialog_setting(store: &gpui::Entity<settings::SettingsStore>, cx: &mut App) {
+/// "Open and Save dialogs": keeps Windows' per-user COM registration (`arke_dialog.dll`),
+/// `%LOCALAPPDATA%\Foldy\dialog-windows-apps.txt`, and the out-of-process legacy dialog watcher
+/// (pre-Vista `GetOpenFileNameW`/`GetSaveFileNameW` and `SHBrowseForFolderW`) in step with
+/// `Settings::replace_file_dialogs` and `Settings::dialog_windows_apps`. Runs on background
+/// threads; never touches the system in portable mode.
+pub(crate) fn follow_dialog_setting(
+    store: &gpui::Entity<settings::SettingsStore>,
+    resident: bool,
+    services: &explorer::Services,
+    cx: &mut App,
+) {
     if paths::is_portable() {
         return;
+    }
+    let (legacy_tx, legacy_rx) =
+        flume::unbounded::<arke_platform::legacy_dialog::LegacyDialogAsk>();
+    if resident {
+        let services = services.clone();
+        cx.spawn(async move |cx| {
+            while let Ok(ask) = legacy_rx.recv_async().await {
+                cx.update(|cx| crate::file_picker::open_legacy(ask, &services, cx));
+            }
+        })
+        .detach();
     }
     let mut applied_on: Option<bool> = None;
     let mut applied_apps: Option<Vec<String>> = None;
@@ -564,6 +581,13 @@ pub(crate) fn follow_dialog_setting(store: &gpui::Entity<settings::SettingsStore
                     log::warn!("dialog proxy registration failed: {err}");
                 }
             });
+            if resident {
+                arke_platform::legacy_dialog::set_enabled(
+                    wanted,
+                    platform::dialog::windows_apps_path(),
+                    legacy_tx.clone(),
+                );
+            }
         }
         let apps = &store.settings.dialog_windows_apps;
         if applied_apps.as_deref() != Some(apps.as_slice()) {

@@ -86,7 +86,7 @@ mod packed;
 mod paste_data;
 mod path_bar;
 mod path_edit;
-mod peek;
+pub(crate) mod peek;
 mod picker;
 pub(crate) use picker::{PickerFilter, PickerMode};
 pub(crate) mod photos;
@@ -301,6 +301,10 @@ actions!(
         ToggleGridNames,
         /// Shows or hides subtle alternating stripes behind odd rows in Details view.
         ToggleRowStripes,
+        /// Ctrl+J: selects and scrolls to the most recently modified item in the folder.
+        JumpToNewest,
+        /// Ctrl+Alt+A: restores the previous selection if a stray click cleared or replaced it.
+        RestoreSelection,
         /// Folds the preview pane's details away or brings them back, as the button over them
         /// does (no key by default, #180).
         TogglePreviewDetails,
@@ -366,6 +370,8 @@ pub(crate) fn bind_keys(cx: &mut App) {
         KeyBinding::new("ctrl-shift-enter", LookOpenWith, list),
         // Down in the filter box moves focus to the list.
         KeyBinding::new("down", SelectNext, Some("FilterBar")),
+        KeyBinding::new("ctrl-j", JumpToNewest, Some("Explorer")),
+        KeyBinding::new("ctrl-alt-a", RestoreSelection, Some("Explorer")),
     ]);
     scope::bind_keys(cx);
     ops::bind_keys(cx);
@@ -1194,6 +1200,8 @@ pub(crate) struct Explorer {
     resort: Resort,
     hidden_count: usize,
     pub(crate) selection: Selection,
+    /// Previous non-empty selection in this folder, restored on `Ctrl+Alt+A` after a stray click.
+    previous_selection: Vec<Arc<str>>,
     /// Cursor index in the displayed list (cache of `selection.cursor()`).
     pub(crate) cursor: Option<usize>,
     /// Scroll to the cursor once it resolves (a folder opened with an item to select, an operation
@@ -1701,6 +1709,7 @@ impl Explorer {
             resort: Resort::default(),
             hidden_count: 0,
             selection: Selection::default(),
+            previous_selection: Vec::new(),
             cursor: None,
             scroll_to_cursor: None,
             arrival_focus: None,

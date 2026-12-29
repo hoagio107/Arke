@@ -926,6 +926,7 @@ impl Explorer {
         self.quick_look.open = !self.quick_look.open;
         if self.quick_look.open {
             self.quick_look.closing = None;
+            self.preview.update(cx, |p, _| p.request_immediate());
         } else {
             crate::motion::Leaving::start(self, (), |this| &mut this.quick_look.closing, cx);
             if self.quick_look.closing.is_some() {

@@ -218,8 +218,16 @@ impl Explorer {
             .iter()
             .map(|e| e.name.to_lowercase())
             .collect();
-        let name =
-            arke_core::path::unique_name(&t!("ops.new_folder_name"), |n| existing.contains(n));
+        let source_names: Vec<String> = sources
+            .iter()
+            .filter_map(|p| p.file_name())
+            .map(|n| n.to_string_lossy().into_owned())
+            .collect();
+        let source_refs: Vec<&str> = source_names.iter().map(String::as_str).collect();
+        let suggested = super::fork::common_folder_name(&source_refs);
+        let default_name = t!("ops.new_folder_name");
+        let base_name = suggested.as_deref().unwrap_or(&default_name);
+        let name = arke_core::path::unique_name(base_name, |n| existing.contains(n));
         let parent = model.path.clone();
         let name_arc: Arc<str> = Arc::from(name.as_str());
         let follow = OpFollowUp {

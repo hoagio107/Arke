@@ -1140,13 +1140,14 @@ impl PreviewPane {
             });
         })
         .detach();
+        let immediate = std::mem::take(&mut self.previewer.immediate);
         let fs = Arc::clone(&self.services.fs);
         let shell = Arc::clone(&self.services.shell);
         let tx = self.events_tx.clone();
         let unpacking = Arc::clone(&self.previewer.unpacking);
         let svg = cx.svg_renderer();
         self.previewer.task = Some(cx.spawn(async move |this, cx| {
-            if !PREVIEW_DELAY.is_zero() {
+            if !immediate && !PREVIEW_DELAY.is_zero() {
                 cx.background_executor().timer(PREVIEW_DELAY).await;
             }
             let still = this

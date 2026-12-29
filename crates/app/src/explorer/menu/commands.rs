@@ -474,7 +474,10 @@ impl Explorer {
             | C::NewCollection
             | C::FindDuplicates
             | C::AnalyzeDiskUsage
-            | C::CheckLocks => self.run_catalog_command(command, targets, cx),
+            | C::CheckLocks
+            | C::UnwrapFolder
+            | C::CopyImage
+            | C::SpoofWarning => self.run_catalog_command(command, targets, cx),
         }
         cx.notify();
     }

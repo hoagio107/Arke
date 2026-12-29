@@ -32,6 +32,7 @@ pub mod error;
 pub mod fs_meta;
 pub mod hotkey;
 pub mod http;
+pub mod legacy_dialog;
 pub mod links;
 #[cfg(target_os = "linux")]
 pub mod linux;
@@ -60,6 +61,22 @@ pub fn spawn_thread(name: &str, f: impl FnOnce() + Send + 'static) {
         }
     }
     start(name, Box::new(f));
+}
+
+/// Puts an image onto the system clipboard (PNG + `CF_DIB` on Windows).
+///
+/// # Errors
+/// Returns an error string when the clipboard cannot be opened or the platform is unsupported.
+pub fn set_clipboard_image(png: &[u8], dib: &[u8]) -> Result<(), String> {
+    #[cfg(windows)]
+    {
+        windows::fileops::set_clipboard_image(png, dib).map_err(|e| e.to_string())
+    }
+    #[cfg(not(windows))]
+    {
+        let _ = (png, dib);
+        Err("clipboard image copy is currently supported on Windows".into())
+    }
 }
 
 /// The system's error code of `err` for a log line, as the Win32 number ("5"), or "none" when

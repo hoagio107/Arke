@@ -375,6 +375,12 @@ pub(crate) enum MenuCommand {
     AnalyzeDiskUsage,
     /// Inspect which applications currently hold an open lock on the selected item.
     CheckLocks,
+    /// Move all direct children of the selected folder into its parent and remove the emptied folder.
+    UnwrapFolder,
+    /// Copy the selected image file's decoded pixels (PNG + CF_DIB) to the clipboard.
+    CopyImage,
+    /// Non-interactive warning banner shown at the top of a spoofed executable's context menu.
+    SpoofWarning,
     /// A row of the window's that the file list's menus have no command for, by its place among
     /// the rows given (`side.rs`); the window runs it. Its entry of Settings › Context menu
     /// (`menu_layout::ENTRIES`), when it has one of its own: the row is moved and turned off

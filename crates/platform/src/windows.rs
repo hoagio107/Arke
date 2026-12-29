@@ -40,6 +40,7 @@ pub mod http;
 pub mod icons;
 pub mod inuse;
 pub mod jumplist;
+pub(crate) mod legacy_dialog;
 pub mod links;
 pub mod long_path;
 pub mod media_info;

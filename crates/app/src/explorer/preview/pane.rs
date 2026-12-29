@@ -239,6 +239,12 @@ impl PreviewPane {
             .text(time, full, self.services.shell.as_ref())
     }
 
+    /// Marks the next preview load to skip `PREVIEW_DELAY` (used on direct mouse clicks and
+    /// opening Quick Look so previews start on frame 0 while arrow-key scrubbing stays debounced).
+    pub(in crate::explorer) fn request_immediate(&mut self) {
+        self.previewer.immediate = true;
+    }
+
     /// Nothing to show: the item goes, and with it its pictures on the GPU.
     pub(in crate::explorer) fn clear(&mut self, cx: &mut Context<Self>) {
         // Called on every render of a pane with nothing to show: only a preview that goes
@@ -340,6 +346,8 @@ pub(crate) struct Previewer {
     pub(super) look_card_press: bool,
     /// The size of everything in the folder on screen, worked out in the background.
     pub(super) folder_total: super::folder_total::FolderTotal,
+    /// Skip `PREVIEW_DELAY` on the next `start_preview` (direct click / Quick Look open).
+    pub(super) immediate: bool,
     /// The picture shown before the item now loading: Quick Look keeps drawing it while the next
     /// one loads, rather than a blank stage between them (#1184). Until anything else is shown.
     pub(super) leaving: Option<Preview>,
@@ -349,6 +357,7 @@ impl Previewer {
     pub(super) fn new() -> Self {
         Self {
             generation: 0,
+            immediate: false,
             task: None,
             unpacking: Arc::default(),
             unpacked: None,

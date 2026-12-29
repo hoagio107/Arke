@@ -20,8 +20,8 @@ use std::time::{Duration, Instant};
 
 use arke_core::NavKind;
 use arke_dialog::proto::{
-    ClientMsg, CustomControl, CustomControlKind, CustomOption, CustomValue, DialogSync, Mode,
-    PROTOCOL_VERSION, Request, Response, ServerMsg, first_ext, is_pick_pipe, read_msg,
+    ClientMsg, CustomControl, CustomControlKind, CustomOption, CustomValue, DialogSync, Filter,
+    Mode, PROTOCOL_VERSION, Request, Response, ServerMsg, first_ext, is_pick_pipe, read_msg,
     windows_apps_text, write_msg,
 };
 use gpui::{
@@ -356,6 +356,90 @@ fn apply_sync(
     cx.notify();
 }
 
+/// Entry point for legacy Windows dialogs (`GetOpenFileNameW`, `GetSaveFileNameW`, and
+/// `SHBrowseForFolderW`) captured out-of-process by `arke_platform::legacy_dialog`.
+pub(crate) fn open_legacy(
+    ask: arke_platform::legacy_dialog::LegacyDialogAsk,
+    services: &Services,
+    cx: &mut App,
+) {
+    use arke_platform::legacy_dialog::{LegacyDialogKind, LegacyDialogReply};
+    let mode = match ask.kind {
+        LegacyDialogKind::OldOpen => Mode::Open,
+        LegacyDialogKind::OldSave => Mode::Save,
+        LegacyDialogKind::BrowseFolder => Mode::Folder,
+    };
+    let req = Request {
+        protocol_version: PROTOCOL_VERSION,
+        mode,
+        multi: false,
+        title: ask.title,
+        ok_label: ask.ok_label,
+        folder: ask.initial_dir.map(|p| p.to_string_lossy().into_owned()),
+        file_name: if mode == Mode::Folder {
+            String::new()
+        } else {
+            ask.initial_name
+        },
+        filters: ask
+            .filters
+            .into_iter()
+            .map(|(name, spec)| Filter { name, spec })
+            .collect(),
+        filter_index: ask.filter_index.max(1),
+        default_ext: String::new(),
+        overwrite_prompt: mode == Mode::Save,
+        file_must_exist: mode == Mode::Open,
+        show_hidden: false,
+        owner: ask.owner,
+        app: ask.app_name,
+        folder_label: String::new(),
+        folder_from_app: Some(false),
+        controls: Vec::new(),
+    };
+    let (cmd_tx, cmd_rx) = flume::unbounded::<ClientMsg>();
+    let (_sync_tx, sync_rx) = flume::bounded::<DialogSync>(1);
+    let reply_tx = ask.reply;
+    spawn_thread("legacy-picker-bridge", move || {
+        let mut answered = false;
+        while let Ok(msg) = cmd_rx.recv() {
+            if let ClientMsg::Finish(resp) = msg {
+                let reply = if resp.windows {
+                    LegacyDialogReply::Fallback
+                } else if resp.ok && !resp.paths.is_empty() {
+                    LegacyDialogReply::Picked {
+                        paths: resp.paths.into_iter().map(PathBuf::from).collect(),
+                        filter_index: resp.filter_index,
+                    }
+                } else {
+                    LegacyDialogReply::Cancel
+                };
+                let _ = reply_tx.send(reply);
+                answered = true;
+                break;
+            }
+        }
+        if !answered {
+            let _ = reply_tx.send(LegacyDialogReply::Cancel);
+        }
+    });
+    let services = services.clone();
+    cx.spawn(async move |cx| {
+        let candidates = cx.update(|cx| {
+            let store = SettingsStore::global(cx).read(cx);
+            let key = app_key(&req);
+            let pinned = store.settings.dialog_folders.get(&key).cloned();
+            let last = store.settings.dialog_last_folders.get(&key).cloned();
+            start_folders(pinned, last, &req)
+        });
+        let start_path = resolve_start_dir(candidates).await;
+        cx.update(|cx| {
+            open_picker_window_with_channel(cmd_tx, sync_rx, req, start_path, &services, cx);
+        });
+    })
+    .detach();
+}
+
 /// Entry point for `--pick <pipe>` (both fresh launch and resident handoff): validates the pipe
 /// name, reads the [`Request`] off the UI thread, and opens the picker window.
 pub(crate) fn begin(pipe: String, services: &Services, cx: &mut App) {
@@ -594,12 +678,24 @@ fn open_explorer_folders(cx: &App) -> Vec<PathBuf> {
     out
 }
 
+fn open_picker_window(
+    pipe: File,
+    req: Request,
+    start_path: PathBuf,
+    services: &Services,
+    cx: &mut App,
+) {
+    let (cmd_tx, sync_rx) = spawn_pipe_worker(pipe, req.owner);
+    open_picker_window_with_channel(cmd_tx, sync_rx, req, start_path, services, cx);
+}
+
 #[expect(
     clippy::too_many_lines,
     reason = "window creation, owner wiring, initial focus, and owner-exit watcher read cleanly together"
 )]
-fn open_picker_window(
-    pipe: File,
+fn open_picker_window_with_channel(
+    cmd_tx: flume::Sender<ClientMsg>,
+    sync_rx: flume::Receiver<DialogSync>,
     req: Request,
     start_path: PathBuf,
     services: &Services,
@@ -621,7 +717,6 @@ fn open_picker_window(
         Vec::new()
     };
     let services = services.clone();
-    let (cmd_tx, sync_rx) = spawn_pipe_worker(pipe, owner);
     let cmd_cell = RefCell::new(Some(cmd_tx));
     let shown_ref = Rc::new(Cell::new(None));
     let shown_ref_inner = Rc::clone(&shown_ref);
@@ -901,6 +996,61 @@ pub(crate) fn save_ext(spec: &str, default_ext: &str) -> Option<String> {
     first_ext(spec).or_else(|| (!default_ext.is_empty()).then(|| default_ext.to_owned()))
 }
 
+/// Appends `.{ext}` to `target`'s file name without replacing an existing dotted tail (e.g.
+/// `report 2026.12` + `pdf` -> `report 2026.12.pdf`, never `report 2026.pdf`).
+fn append_extension(mut target: PathBuf, ext: &str) -> PathBuf {
+    let ext = ext.trim_start_matches('.');
+    if ext.is_empty() {
+        return target;
+    }
+    let Some(mut name) = target.file_name().map(std::ffi::OsStr::to_os_string) else {
+        return target;
+    };
+    let tail = format!(".{ext}");
+    if name
+        .to_string_lossy()
+        .to_ascii_lowercase()
+        .ends_with(&tail.to_ascii_lowercase())
+    {
+        return target;
+    }
+    name.push(tail);
+    target.set_file_name(name);
+    target
+}
+
+/// Applies the proper Save As extension:
+/// - If the user left the suggested filename untouched and Windows hid its extension, restores the
+///   caller's original extension from `initial_name`.
+/// - If the name has no extension—or only a numeric/whitespace dotted segment like `report 2026.12`—
+///   appends the active filter's extension (or `default_ext`) without clobbering the stem.
+/// - Never doubles an extension that is already present.
+pub(crate) fn apply_save_extension(
+    target: PathBuf,
+    spec: &str,
+    default_ext: &str,
+    initial_name: &str,
+    untouched: bool,
+) -> PathBuf {
+    let current_ext = target.extension().and_then(|e| e.to_str());
+    let has_real_ext = current_ext.is_some_and(|e| {
+        !e.is_empty()
+            && !e.chars().all(|c| c.is_ascii_digit())
+            && !e.chars().any(char::is_whitespace)
+    });
+    if untouched
+        && !has_real_ext
+        && let Some(orig_ext) = Path::new(initial_name).extension().and_then(|e| e.to_str())
+        && !orig_ext.is_empty()
+    {
+        return append_extension(target, orig_ext);
+    }
+    if !has_real_ext && let Some(ext) = save_ext(spec, default_ext) {
+        return append_extension(target, &ext);
+    }
+    target
+}
+
 /// Rewrites `name` when the user switches Save file-type filter from `old_spec` to `new_spec`
 /// (e.g. `photo.png` -> `photo.jpg`).
 pub(crate) fn renamed_for_type(name: &str, old_spec: &str, new_spec: &str) -> Option<String> {
@@ -1105,6 +1255,8 @@ struct AcceptQuery {
     overwrite_prompt: bool,
     spec: String,
     default_ext: String,
+    initial_name: String,
+    untouched: bool,
     dir: Option<PathBuf>,
     trimmed: String,
     sel: Vec<(PathBuf, bool)>,
@@ -1229,7 +1381,7 @@ fn resolve_accept_save(q: &AcceptQuery, local_dir: Option<&Path>) -> AcceptOutco
     if q.trimmed.is_empty() {
         return AcceptOutcome::Noop;
     }
-    let Some(mut target) =
+    let Some(target) =
         resolve_target(local_dir, &q.trimmed).filter(|p| !arke_core::site::off_disk(p))
     else {
         return AcceptOutcome::Error(AcceptError::ChooseFolderFirst);
@@ -1240,11 +1392,13 @@ fn resolve_accept_save(q: &AcceptQuery, local_dir: Option<&Path>) -> AcceptOutco
     if !valid_save_target(&target) {
         return AcceptOutcome::Error(AcceptError::InvalidName);
     }
-    if target.extension().is_none()
-        && let Some(ext) = save_ext(&q.spec, &q.default_ext)
-    {
-        target.set_extension(ext);
-    }
+    let target = apply_save_extension(
+        target,
+        &q.spec,
+        &q.default_ext,
+        &q.initial_name,
+        q.untouched,
+    );
     if q.overwrite_prompt && target.exists() {
         return AcceptOutcome::AskOverwrite(target);
     }
@@ -1272,6 +1426,8 @@ pub(crate) fn accept(ws: &mut Workspace, window: &mut Window, cx: &mut Context<W
         overwrite_prompt: session.req.overwrite_prompt,
         spec: session.patterns(),
         default_ext: session.req.default_ext.clone(),
+        initial_name: session.req.file_name.clone(),
+        untouched: !session.touched.get(),
         dir: view.display_path().map(Path::to_path_buf),
         trimmed: session
             .name_input
@@ -2442,6 +2598,31 @@ mod tests {
     }
 
     #[test]
+    fn apply_save_extension_preserves_hidden_extensions_and_dotted_stems() {
+        let dir = Path::new("Docs");
+        // Untouched initial name with hidden extension keeps its original extension.
+        assert_eq!(
+            apply_save_extension(dir.join("photo"), "*.*", "", "photo.jpeg", true),
+            dir.join("photo.jpeg")
+        );
+        // Dotted numeric version stem appends rather than replacing `.12`.
+        assert_eq!(
+            apply_save_extension(dir.join("report 2026.12"), "*.pdf", "", "", false),
+            dir.join("report 2026.12.pdf")
+        );
+        // Existing matching extension is never doubled.
+        assert_eq!(
+            apply_save_extension(dir.join("layout.PSD"), "*.psd", "psd", "", false),
+            dir.join("layout.PSD")
+        );
+        // User-typed explicit extension is preserved.
+        assert_eq!(
+            apply_save_extension(dir.join("notes.md"), "*.txt", "txt", "", false),
+            dir.join("notes.md")
+        );
+    }
+
+    #[test]
     fn save_target_validation_rejects_illegal_names() {
         let docs = Path::new("Docs");
         assert!(valid_save_target(&docs.join("report.pdf")));
@@ -2479,6 +2660,8 @@ mod tests {
             overwrite_prompt: true,
             spec: "*.psd".into(),
             default_ext: "psd".into(),
+            initial_name: String::new(),
+            untouched: false,
             dir: Some(PathBuf::from("sftp://user@host/home")),
             trimmed: "out.psd".into(),
             sel: Vec::new(),
@@ -2518,6 +2701,8 @@ mod tests {
             overwrite_prompt: false,
             spec: "*.*".into(),
             default_ext: String::new(),
+            initial_name: String::new(),
+            untouched: false,
             dir: Some(tmp.path().to_path_buf()),
             trimmed: "nope.txt".into(),
             sel: Vec::new(),

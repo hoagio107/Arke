@@ -356,6 +356,31 @@ pub fn set_clipboard_text(text: &str) -> Result<(), PlatformError> {
     Ok(())
 }
 
+/// Puts an image onto the Windows clipboard in both registered `"PNG"` (alpha-preserving) and
+/// standard `CF_DIB` formats so browsers, chat apps, Office, and image editors can paste it.
+pub fn set_clipboard_image(png: &[u8], dib: &[u8]) -> Result<(), PlatformError> {
+    let mut png_mem = (!png.is_empty()).then(|| Global::new(png)).transpose()?;
+    let mut dib_mem = (!dib.is_empty()).then(|| Global::new(dib)).transpose()?;
+    let window = MessageWindow::new()?;
+    let _clipboard = OpenedClipboard::open(Some(window.0))?;
+    // SAFETY: the clipboard is open on this thread.
+    unsafe { EmptyClipboard() }?;
+    if let Some(ref mut mem) = png_mem {
+        let fmt = png_format();
+        if fmt != 0 {
+            // SAFETY: the clipboard is open on this thread; Windows owns the global handle on Ok.
+            unsafe { SetClipboardData(fmt, mem.handle()) }?;
+            mem.release();
+        }
+    }
+    if let Some(ref mut mem) = dib_mem {
+        // SAFETY: the clipboard is open on this thread; Windows owns the global handle on Ok.
+        unsafe { SetClipboardData(u32::from(CF_DIB.0), mem.handle()) }?;
+        mem.release();
+    }
+    Ok(())
+}
+
 /// The files on the clipboard, and its sequence number; `None` when it holds none.
 pub fn clipboard_files() -> Result<Option<(ClipboardFiles, u32)>, PlatformError> {
     // SAFETY: only queries the sequence number; the clipboard isn't opened.

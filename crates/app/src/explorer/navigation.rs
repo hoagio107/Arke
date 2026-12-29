@@ -369,6 +369,7 @@ impl Explorer {
             folder_view,
             fresh: false,
         });
+        self.previous_selection.clear();
         self.typing.reset();
         if let Some(hit) = warm_peek {
             // Paint the hover-prefetched local folder immediately on frame 0 while `DirService`

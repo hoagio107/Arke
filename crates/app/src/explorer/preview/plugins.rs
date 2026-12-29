@@ -178,6 +178,7 @@ struct WorkerSlot {
     worker: Option<WorkerProcess>,
     next_id: u64,
     blocked_until: Option<Instant>,
+    last_used: Option<Instant>,
 }
 
 #[derive(Default)]
@@ -427,6 +428,36 @@ pub(crate) fn shutdown_all_workers() {
     }
 }
 
+/// Frees cached manifests and terminates idle (or all, when `drop_all_workers` is true) plugin
+/// worker processes off the UI thread (called by `droppable::drop_all` on tray / low memory).
+pub(crate) fn drop_caches(drop_all_workers: bool) {
+    {
+        let mut cache = MANIFEST_CACHE.lock();
+        cache.checked_at = None;
+        cache.fingerprint.clear();
+        cache.entries.clear();
+        cache.entries.shrink_to_fit();
+    }
+    arke_platform::spawn_thread("plugin-cache-drop", move || {
+        const IDLE_LIMIT: Duration = Duration::from_secs(30);
+        if drop_all_workers {
+            shutdown_all_workers();
+            return;
+        }
+        let slots: Vec<std::sync::Arc<Mutex<WorkerSlot>>> =
+            POOL.lock().values().map(std::sync::Arc::clone).collect();
+        for slot in slots {
+            let mut guard = slot.lock();
+            if guard
+                .last_used
+                .is_none_or(|used| used.elapsed() >= IDLE_LIMIT)
+            {
+                guard.worker = None;
+            }
+        }
+    });
+}
+
 /// Zero-I/O check against already-discovered plugin manifests (safe on the UI thread, e.g. Quick
 /// Look loading placeholder backdrop).
 pub(crate) fn cached_handles_extension(ext: &str) -> bool {
@@ -505,7 +536,10 @@ pub(crate) fn render_with_entry(
     let effective_side = entry.manifest.max_side.unwrap_or(max_side).clamp(256, 3200);
     let reply = {
         let mut guard = slot.lock();
-        exchange(&mut guard, entry, path, page, effective_side)?
+        guard.last_used = Some(Instant::now());
+        let res = exchange(&mut guard, entry, path, page, effective_side);
+        drop(guard);
+        res?
     };
     decode_reply(entry, reply)
 }

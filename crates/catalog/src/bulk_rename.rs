@@ -197,6 +197,92 @@ pub fn preview_batch<S: std::hash::BuildHasher>(
     rows
 }
 
+/// Previews a 1-to-1 batch rename from a pasted newline-separated list of target names (such as a
+/// column copied from Excel or Google Sheets).
+///
+/// - Line `i` maps to `items[i]`; blank lines or missing trailing lines keep the item unchanged.
+/// - When `keep_ext_when_missing` is `true`, files whose pasted line contains no extension inherit
+///   their original extension automatically.
+/// - Runs the same filename validation and collision checks as [`preview_batch`].
+#[must_use]
+pub fn preview_name_list<S: std::hash::BuildHasher>(
+    items: &[RenameItem],
+    raw_lines: &str,
+    keep_ext_when_missing: bool,
+    siblings: &HashSet<String, S>,
+) -> Vec<RenamePreviewRow> {
+    let lines: Vec<&str> = raw_lines.lines().collect();
+    let mut rows: Vec<RenamePreviewRow> = items
+        .iter()
+        .enumerate()
+        .map(|(index, item)| {
+            let candidate = lines.get(index).map_or("", |l| l.trim());
+            if candidate.is_empty() {
+                return RenamePreviewRow {
+                    index,
+                    path: item.path.clone(),
+                    original: item.original.clone(),
+                    proposed: item.original.clone(),
+                    changed: false,
+                    conflict: None,
+                };
+            }
+            let proposed = if !item.is_dir && keep_ext_when_missing {
+                let (_, orig_ext) = split_stem_ext(&item.original, false);
+                let (_, cand_ext) = split_stem_ext(candidate, false);
+                if cand_ext.is_empty() && !orig_ext.is_empty() {
+                    format!("{candidate}.{orig_ext}")
+                } else {
+                    candidate.to_owned()
+                }
+            } else {
+                candidate.to_owned()
+            };
+            let conflict = validate_name(&proposed);
+            let changed = proposed != item.original;
+            RenamePreviewRow {
+                index,
+                path: item.path.clone(),
+                original: item.original.clone(),
+                proposed,
+                changed,
+                conflict,
+            }
+        })
+        .collect();
+
+    let sibling_keys: HashSet<String> = siblings.iter().map(|s| collision_key(s)).collect();
+    let vacated_originals: HashSet<String> = rows
+        .iter()
+        .filter(|r| r.changed && r.conflict.is_none())
+        .map(|r| collision_key(&r.original))
+        .collect();
+
+    let mut counts: HashMap<String, usize> = HashMap::with_capacity(rows.len());
+    for row in &rows {
+        if row.conflict.is_none() {
+            *counts.entry(collision_key(&row.proposed)).or_insert(0) += 1;
+        }
+    }
+
+    for row in &mut rows {
+        if row.conflict.is_some() {
+            continue;
+        }
+        let target_key = collision_key(&row.proposed);
+        let orig_key = collision_key(&row.original);
+        if counts.get(&target_key).copied().unwrap_or(0) > 1 {
+            row.conflict = Some(RenameConflict::DuplicateTarget);
+        } else if target_key != orig_key
+            && sibling_keys.contains(&target_key)
+            && !vacated_originals.contains(&target_key)
+        {
+            row.conflict = Some(RenameConflict::AlreadyExists);
+        }
+    }
+    rows
+}
+
 /// Plans a collision-free ordered sequence of `(source_path, new_name)` steps suitable for
 /// `FileOp::RenameMany`.
 ///
@@ -803,5 +889,33 @@ mod tests {
         assert_eq!(rows[0].conflict, Some(RenameConflict::InvalidName));
         assert_eq!(rows[1].proposed, "CONxy.txt");
         assert_eq!(rows[1].conflict, Some(RenameConflict::AlreadyExists));
+    }
+
+    #[test]
+    fn preview_name_list_maps_excel_column_and_catches_conflicts() {
+        let items = [
+            item(r"C:\Tmp", "IMG_001.jpg", false),
+            item(r"C:\Tmp", "IMG_002.jpg", false),
+            item(r"C:\Tmp", "IMG_003.jpg", false),
+        ];
+        let siblings: HashSet<String> = ["IMG_001.jpg", "IMG_002.jpg", "IMG_003.jpg", "taken.jpg"]
+            .into_iter()
+            .map(str::to_owned)
+            .collect();
+
+        // Keep original extensions when pasted lines omit them; missing trailing line stays unchanged.
+        let rows = preview_name_list(&items, "Hero Banner\nProduct Shot.png\n", true, &siblings);
+        assert_eq!(rows[0].proposed, "Hero Banner.jpg");
+        assert!(rows[0].changed && rows[0].conflict.is_none());
+        assert_eq!(rows[1].proposed, "Product Shot.png");
+        assert!(rows[1].changed && rows[1].conflict.is_none());
+        assert_eq!(rows[2].proposed, "IMG_003.jpg");
+        assert!(!rows[2].changed && rows[2].conflict.is_none());
+
+        // Duplicate target & existing sibling collisions are caught cleanly.
+        let bad = preview_name_list(&items, "taken\nsame\nsame", true, &siblings);
+        assert_eq!(bad[0].conflict, Some(RenameConflict::AlreadyExists));
+        assert_eq!(bad[1].conflict, Some(RenameConflict::DuplicateTarget));
+        assert_eq!(bad[2].conflict, Some(RenameConflict::DuplicateTarget));
     }
 }

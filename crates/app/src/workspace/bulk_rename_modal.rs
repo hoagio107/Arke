@@ -11,7 +11,7 @@ use std::path::PathBuf;
 
 use arke_catalog::bulk_rename::{
     RenameCase, RenameConflict, RenameItem, RenamePreviewRow, RenameRules, RenameTarget,
-    plan_rename_ops, preview_batch,
+    plan_rename_ops, preview_batch, preview_name_list,
 };
 use gpui::{
     AnyElement, ClickEvent, Context, Entity, FocusHandle, Focusable as _, KeyDownEvent,
@@ -31,6 +31,14 @@ use crate::theme;
 /// Cap rendered preview rows inside the dialog scroll box so 10,000-file batches stay instant.
 const MAX_PREVIEW_ROWS: usize = 200;
 
+/// Editing mode inside [`BatchRenameModal`].
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+enum BatchRenameMode {
+    #[default]
+    Pattern,
+    NameList,
+}
+
 /// Active batch-rename modal state owned by [`super::pages::Pages`].
 pub(super) struct BatchRenameModal {
     target_view: Entity<Explorer>,
@@ -49,6 +57,12 @@ pub(super) struct BatchRenameModal {
     use_wildcards: bool,
     case_mode: RenameCase,
     target: RenameTarget,
+    /// Pattern rules vs 1-to-1 pasted name list (e.g. Excel column).
+    mode: BatchRenameMode,
+    /// Raw newline-separated list pasted from the clipboard in `NameList` mode.
+    pasted_names: String,
+    /// In `NameList` mode, keep each file's original extension when a pasted line omits one.
+    keep_ext_on_paste: bool,
     preview: Vec<RenamePreviewRow>,
     changed_count: usize,
     conflict_count: usize,
@@ -83,8 +97,18 @@ impl BatchRenameModal {
     }
 
     fn recompute(&mut self, cx: &gpui::App) {
-        let rules = self.rules(cx);
-        self.preview = preview_batch(&self.items, &rules, &self.siblings);
+        self.preview = match self.mode {
+            BatchRenameMode::NameList => preview_name_list(
+                &self.items,
+                &self.pasted_names,
+                self.keep_ext_on_paste,
+                &self.siblings,
+            ),
+            BatchRenameMode::Pattern => {
+                let rules = self.rules(cx);
+                preview_batch(&self.items, &rules, &self.siblings)
+            }
+        };
         self.changed_count = self.preview.iter().filter(|r| r.changed).count();
         self.conflict_count = self.preview.iter().filter(|r| r.conflict.is_some()).count();
     }
@@ -166,6 +190,9 @@ impl Workspace {
             use_wildcards: false,
             case_mode: RenameCase::Unchanged,
             target: RenameTarget::StemOnly,
+            mode: BatchRenameMode::Pattern,
+            pasted_names: String::new(),
+            keep_ext_on_paste: true,
             preview: Vec::new(),
             changed_count: 0,
             conflict_count: 0,
@@ -276,19 +303,36 @@ impl Workspace {
                 this.submit_batch_rename(window, cx);
             }));
 
-        let body = div()
-            .flex()
-            .flex_col()
-            .gap(theme::s_12())
-            .child(Self::render_batch_inputs(modal, window, cx))
-            .child(Self::render_batch_options(modal, cx))
-            .child(
-                div()
-                    .text_size(theme::fs_11())
-                    .text_color(theme::text_subtle())
-                    .child(t!("batch_rename.tokens_hint").into_owned()),
-            )
-            .child(Self::render_batch_preview(modal, changed, conflicts, total));
+        let mode_bar = Self::render_batch_mode_bar(modal, cx);
+        let body = match modal.mode {
+            BatchRenameMode::NameList => div()
+                .flex()
+                .flex_col()
+                .gap(theme::s_12())
+                .child(mode_bar)
+                .child(Self::render_batch_list_controls(modal, total, cx))
+                .child(
+                    div()
+                        .text_size(theme::fs_11())
+                        .text_color(theme::text_subtle())
+                        .child(t!("batch_rename.list_hint").into_owned()),
+                )
+                .child(Self::render_batch_preview(modal, changed, conflicts, total)),
+            BatchRenameMode::Pattern => div()
+                .flex()
+                .flex_col()
+                .gap(theme::s_12())
+                .child(mode_bar)
+                .child(Self::render_batch_inputs(modal, window, cx))
+                .child(Self::render_batch_options(modal, cx))
+                .child(
+                    div()
+                        .text_size(theme::fs_11())
+                        .text_color(theme::text_subtle())
+                        .child(t!("batch_rename.tokens_hint").into_owned()),
+                )
+                .child(Self::render_batch_preview(modal, changed, conflicts, total)),
+        };
 
         Some(
             Dialog::new("batch-rename", t!("batch_rename.title"))
@@ -308,6 +352,101 @@ impl Workspace {
                 .buttons(DialogButtons::new(cancel_btn, apply_btn))
                 .into_any_element(),
         )
+    }
+
+    fn render_batch_mode_bar(modal: &BatchRenameModal, cx: &mut Context<Self>) -> AnyElement {
+        div()
+            .flex()
+            .items_center()
+            .gap(theme::s_6())
+            .child(
+                Button::new("batch-mode-pattern", t!("batch_rename.mode_pattern"))
+                    .size(ButtonSize::Small)
+                    .variant(if modal.mode == BatchRenameMode::Pattern {
+                        ButtonVariant::Primary
+                    } else {
+                        ButtonVariant::Standard
+                    })
+                    .on_click(cx.listener(|this, _: &ClickEvent, _, cx| {
+                        this.update_batch_rename_option(|m| m.mode = BatchRenameMode::Pattern, cx);
+                    })),
+            )
+            .child(
+                Button::new("batch-mode-list", t!("batch_rename.mode_list"))
+                    .size(ButtonSize::Small)
+                    .variant(if modal.mode == BatchRenameMode::NameList {
+                        ButtonVariant::Primary
+                    } else {
+                        ButtonVariant::Standard
+                    })
+                    .on_click(cx.listener(|this, _: &ClickEvent, _, cx| {
+                        this.update_batch_rename_option(|m| m.mode = BatchRenameMode::NameList, cx);
+                    })),
+            )
+            .into_any_element()
+    }
+
+    fn render_batch_list_controls(
+        modal: &BatchRenameModal,
+        total: usize,
+        cx: &mut Context<Self>,
+    ) -> AnyElement {
+        let line_count = modal
+            .pasted_names
+            .lines()
+            .filter(|l| !l.trim().is_empty())
+            .count();
+        div()
+            .flex()
+            .items_center()
+            .flex_wrap()
+            .gap(theme::s_8())
+            .child(
+                Button::new("batch-paste-list", t!("batch_rename.paste_list"))
+                    .size(ButtonSize::Regular)
+                    .variant(ButtonVariant::Standard)
+                    .on_click(cx.listener(|this, _: &ClickEvent, _, cx| {
+                        if let Some(text) = cx.read_from_clipboard().and_then(|c| c.text()) {
+                            this.update_batch_rename_option(|m| m.pasted_names = text, cx);
+                        }
+                    })),
+            )
+            .child(
+                Button::new("batch-keep-ext", t!("batch_rename.keep_ext"))
+                    .size(ButtonSize::Small)
+                    .variant(if modal.keep_ext_on_paste {
+                        ButtonVariant::Primary
+                    } else {
+                        ButtonVariant::Standard
+                    })
+                    .on_click(cx.listener(|this, _: &ClickEvent, _, cx| {
+                        this.update_batch_rename_option(
+                            |m| m.keep_ext_on_paste = !m.keep_ext_on_paste,
+                            cx,
+                        );
+                    })),
+            )
+            .when(!modal.pasted_names.is_empty(), |d| {
+                d.child(
+                    Button::new("batch-clear-list", t!("batch_rename.clear_list"))
+                        .size(ButtonSize::Small)
+                        .variant(ButtonVariant::Standard)
+                        .on_click(cx.listener(|this, _: &ClickEvent, _, cx| {
+                            this.update_batch_rename_option(|m| m.pasted_names.clear(), cx);
+                        })),
+                )
+            })
+            .child(
+                div()
+                    .ml_auto()
+                    .text_size(theme::fs_11())
+                    .text_color(theme::text_subtle())
+                    .child(
+                        t!("batch_rename.list_lines", lines = line_count, total = total)
+                            .into_owned(),
+                    ),
+            )
+            .into_any_element()
     }
 
     fn render_batch_inputs(

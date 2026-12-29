@@ -21,14 +21,114 @@ pub(super) fn pasted_file(
     existing: &HashSet<String>,
 ) -> Result<(String, Vec<u8>), ShellError> {
     let data = shell.clipboard_data()?.ok_or(ShellError::ClipboardEmpty)?;
-    let (ext, bytes) = match data {
-        ClipboardData::Png(png) => ("png", trim_png(png)),
-        ClipboardData::Dib(dib) => ("png", png_of_dib(&dib).ok_or(ShellError::ClipboardEmpty)?),
-        ClipboardData::Text(text) => ("txt", text.into_bytes()),
+    let stamped = stamp(shell);
+    let (stem, ext, bytes) = match data {
+        ClipboardData::Png(png) => (format!("{word} {stamped}"), "png", trim_png(png)),
+        ClipboardData::Dib(dib) => (
+            format!("{word} {stamped}"),
+            "png",
+            png_of_dib(&dib).ok_or(ShellError::ClipboardEmpty)?,
+        ),
+        ClipboardData::Text(text) => classify_pasted_text(text, word, &stamped),
     };
-    let stem = format!("{word} {}", stamp(shell));
     let name = arke_core::path::unique_file_name(&stem, ext, |n| existing.contains(n));
     Ok((name, bytes))
+}
+
+/// What an SVG declares as its XML namespace; without it browsers/viewers don't treat it as SVG.
+const SVG_NS: &str = "http://www.w3.org/2000/svg";
+
+/// Classifies pasted text as a `.url` shortcut, `.html`, `.svg`, `.xml`, `.json`, or plain `.txt`.
+fn classify_pasted_text(
+    text: String,
+    word: &str,
+    stamped: &str,
+) -> (String, &'static str, Vec<u8>) {
+    if let Some((site, link)) = internet_shortcut_of(&text) {
+        let content = format!("[InternetShortcut]\r\nURL={link}\r\n");
+        return (site, "url", content.into_bytes());
+    }
+    let ext = text_extension(&text);
+    (format!("{word} {stamped}"), ext, text.into_bytes())
+}
+
+/// If `text` is a single `http://` or `https://` web address, returns `(safe_site_stem, trimmed_url)`.
+fn internet_shortcut_of(text: &str) -> Option<(String, &str)> {
+    let trimmed = text.trim();
+    if trimmed.is_empty()
+        || trimmed.contains(char::is_whitespace)
+        || trimmed.bytes().any(|b| b < 0x20 || b == 0x7F)
+    {
+        return None;
+    }
+    let (scheme, rest) = trimmed.split_once("://")?;
+    if !scheme.eq_ignore_ascii_case("http") && !scheme.eq_ignore_ascii_case("https") {
+        return None;
+    }
+    let authority = rest.split(['/', '?', '#']).next()?;
+    // Reject embedded credentials (`user:pass@host`) and empty authorities.
+    if authority.is_empty() || authority.contains('@') {
+        return None;
+    }
+    let host = if let Some(bracketed) = authority.strip_prefix('[') {
+        bracketed.split(']').next()?
+    } else {
+        authority.split(':').next()?
+    };
+    let host = host.strip_prefix("www.").unwrap_or(host);
+    // Require a valid domain or IP (must contain a dot or IPv6 colon) and no illegal file chars.
+    if host.is_empty()
+        || (!host.contains('.') && !host.contains(':'))
+        || host.starts_with('.')
+        || host.ends_with('.')
+    {
+        return None;
+    }
+    let stem = host.replace(':', "-");
+    if arke_core::path::validate_file_name(&format!("{stem}.url")).is_err() {
+        return None;
+    }
+    Some((stem, trimmed))
+}
+
+/// Detects structured clipboard text (`html`, `svg`, `xml`, `json`), defaulting to `txt`.
+fn text_extension(text: &str) -> &'static str {
+    let trimmed = text.trim();
+    let opens = |tag: &str| {
+        trimmed
+            .get(..tag.len())
+            .is_some_and(|head| head.eq_ignore_ascii_case(tag))
+            && trimmed[tag.len()..]
+                .chars()
+                .next()
+                .is_some_and(|next| next == '>' || next.is_whitespace())
+    };
+    let ends_tag = trimmed.ends_with('>');
+    let is_xml = ends_tag && opens("<?xml");
+    if ends_tag && (opens("<!doctype html") || opens("<html")) {
+        let lower = trimmed.to_ascii_lowercase();
+        if !lower.contains("<html") || lower.contains("</html") {
+            return "html";
+        }
+    }
+    if (is_xml || opens("<svg"))
+        && trimmed
+            .get(trimmed.len().saturating_sub(6)..)
+            .is_some_and(|tail| tail.eq_ignore_ascii_case("</svg>"))
+        && trimmed.contains(SVG_NS)
+    {
+        return "svg";
+    }
+    if is_xml {
+        return "xml";
+    }
+    if trimmed.starts_with(['{', '['])
+        && trimmed.contains('"')
+        && serde_json::from_str::<serde::de::IgnoredAny>(trimmed).is_ok()
+    {
+        return "json";
+    }
+    "txt"
 }
 
 /// The date and time now, as a file name has it ("2026-12-06 153012"): local time where the
@@ -160,5 +260,45 @@ mod tests {
         // 2026-12-06 15:30:12 UTC.
         let time = UNIX_EPOCH + std::time::Duration::from_secs(1_796_571_012);
         assert_eq!(utc_parts(time), [2026, 12, 6, 15, 30, 12]);
+    }
+
+    #[test]
+    fn smart_paste_classifies_urls_and_structured_formats() {
+        let (stem, ext, bytes) = classify_pasted_text(
+            "https://www.github.com/hoagio107/Arke".into(),
+            "Pasted",
+            "2026",
+        );
+        assert_eq!(stem, "github.com");
+        assert_eq!(ext, "url");
+        assert_eq!(
+            String::from_utf8(bytes).unwrap(),
+            "[InternetShortcut]\r\nURL=https://www.github.com/hoagio107/Arke\r\n"
+        );
+
+        // Credentials or whitespace are not turned into .url shortcuts.
+        assert_eq!(
+            classify_pasted_text("https://user:pass@example.com/".into(), "Pasted", "t").1,
+            "txt"
+        );
+        assert_eq!(
+            classify_pasted_text("https://example.com two words".into(), "Pasted", "t").1,
+            "txt"
+        );
+
+        // JSON, SVG, HTML, XML, and plain text detection.
+        assert_eq!(text_extension(r#"{"name": "Foldy", "v": 1}"#), "json");
+        assert_eq!(text_extension("[1, 2, 3]"), "txt"); // numbers without quotes stay txt
+        assert_eq!(text_extension(r#"{"broken": "#), "txt");
+        assert_eq!(
+            text_extension(r#"<svg xmlns="http://www.w3.org/2000/svg"><circle r="4"/></svg>"#),
+            "svg"
+        );
+        assert_eq!(
+            text_extension("<!DOCTYPE html><html><body>Hi</body></html>"),
+            "html"
+        );
+        assert_eq!(text_extension("<?xml version=\"1.0\"?><root/>"), "xml");
+        assert_eq!(text_extension("Hello plain note"), "txt");
     }
 }

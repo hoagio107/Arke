@@ -21,7 +21,7 @@
 use std::collections::VecDeque;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU64, Ordering};
-use std::sync::{Arc, OnceLock};
+use std::sync::{Arc, OnceLock, Weak};
 use std::time::{Duration, Instant};
 
 use arke_core::entry::EntryKind;
@@ -172,6 +172,23 @@ struct PeekJob {
 
 static WORKER: OnceLock<flume::Sender<PeekJob>> = OnceLock::new();
 
+/// Weak references to every live pane's `PeekCache` so `droppable::drop_all` can free all
+/// speculative listings immediately when Foldy enters tray mode or the system is low on memory.
+static CACHES: Mutex<Vec<Weak<Mutex<PeekCache>>>> = Mutex::new(Vec::new());
+
+/// Drops every live pane's speculative hover-peek cache and prunes dropped panes.
+pub(crate) fn drop_all_caches() {
+    let mut reg = CACHES.lock();
+    reg.retain(|weak| {
+        if let Some(cache) = weak.upgrade() {
+            cache.lock().clear();
+            true
+        } else {
+            false
+        }
+    });
+}
+
 fn worker() -> &'static flume::Sender<PeekJob> {
     WORKER.get_or_init(|| {
         // Unbounded sender with immediate drain-to-latest ensures hover never blocks the UI thread
@@ -276,8 +293,14 @@ pub(super) struct HoverPeek {
 
 impl Default for HoverPeek {
     fn default() -> Self {
+        let cache = Arc::new(Mutex::new(PeekCache::default()));
+        {
+            let mut reg = CACHES.lock();
+            reg.retain(|w| w.strong_count() > 0);
+            reg.push(Arc::downgrade(&cache));
+        }
         Self {
-            cache: Arc::new(Mutex::new(PeekCache::default())),
+            cache,
             latest: Arc::new(AtomicU64::new(0)),
             dwell: None,
         }
@@ -587,5 +610,26 @@ mod tests {
                 .get(Path::new(r"C:\Work"), opts, Instant::now())
                 .is_none()
         );
+    }
+
+    #[test]
+    fn drop_all_caches_clears_registered_hover_peek_entries() {
+        let mut peek = HoverPeek::default();
+        let opts = sample_opts();
+        let path = PathBuf::from(r"C:\Projects\Demo");
+        peek.cache.lock().insert(
+            path.clone(),
+            opts,
+            Arc::new(vec![Entry::new("a.txt", EntryKind::File, 1, None, 0)]),
+            0,
+            Instant::now(),
+        );
+        assert!(
+            peek.cache
+                .lock()
+                .contains_fresh(&path, opts, Instant::now())
+        );
+        drop_all_caches();
+        assert!(peek.take(&path, opts).is_none());
     }
 }

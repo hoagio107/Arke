@@ -14,6 +14,82 @@ use super::{MenuCommand, MenuEntry, item, lab};
 use crate::assets::Icon;
 use crate::explorer::{Explorer, ExplorerEvent};
 
+fn prepend_spoof_warning(entries: &mut Vec<MenuEntry>, targets: &[(PathBuf, bool)]) {
+    let [(path, false)] = targets else {
+        return;
+    };
+    let Some(name) = path.file_name().and_then(|n| n.to_str()) else {
+        return;
+    };
+    let Some(warning) = crate::explorer::ops::fork::spoofed_executable_warning(name) else {
+        return;
+    };
+    let label = match warning {
+        crate::explorer::ops::fork::SpoofWarning::BidiOverride => {
+            t!("menu.spoof_bidi_warning").into_owned()
+        }
+        crate::explorer::ops::fork::SpoofWarning::DoubleExtension { decoy, actual } => t!(
+            "menu.spoof_ext_warning",
+            actual = format!(".{actual}"),
+            decoy = format!(".{decoy}")
+        )
+        .into_owned(),
+    };
+    entries.splice(
+        0..0,
+        [
+            super::plain(label.into(), None, MenuCommand::SpoofWarning, false),
+            MenuEntry::Separator,
+        ],
+    );
+}
+
+fn push_single_target_items(
+    extra: &mut Vec<MenuEntry>,
+    targets: &[(PathBuf, bool)],
+    search_mode: bool,
+) {
+    use MenuCommand as C;
+    let [(path, is_dir)] = targets else {
+        return;
+    };
+    let on_disk = !arke_core::site::off_disk(path);
+    if *is_dir && !search_mode && on_disk && path.parent().is_some() {
+        extra.push(item(
+            lab("unwrap_folder", t!("unwrap_folder.menu")),
+            None,
+            C::UnwrapFolder,
+        ));
+    }
+    if !*is_dir
+        && on_disk
+        && path.extension().and_then(|e| e.to_str()).is_some_and(|e| {
+            matches!(
+                e.to_ascii_lowercase().as_str(),
+                "png" | "jpg" | "jpeg" | "webp" | "bmp" | "gif" | "tif" | "tiff" | "ico"
+            )
+        })
+    {
+        extra.push(item(
+            lab("copy_image", t!("copy_image.menu")),
+            None,
+            C::CopyImage,
+        ));
+    }
+    extra.push(item(
+        lab("catalog_note", t!("catalog.edit_note")),
+        None,
+        C::EditNote,
+    ));
+    if on_disk {
+        extra.push(item(
+            lab("check_locks", t!("locks.menu")),
+            None,
+            C::CheckLocks,
+        ));
+    }
+}
+
 /// Adds Edit note, Add to collection, Batch rename, Check locks, Disk usage, and Find duplicates
 /// entries to the Explorer context menu (skipped in Open/Save picker windows) without perturbing
 /// upstream menu ordering. Official Tags are provided by `explorer/menu/tags.rs`.
@@ -32,6 +108,8 @@ pub(super) fn add_catalog_items(
         return;
     }
 
+    prepend_spoof_warning(entries, targets);
+
     let mut extra = Vec::new();
     let cat_store = crate::catalog_store::CatalogStore::try_global(cx);
     let paths: Vec<PathBuf> = targets.iter().map(|(p, _)| p.clone()).collect();
@@ -44,20 +122,7 @@ pub(super) fn add_catalog_items(
                 C::BatchRename,
             ));
         }
-        if paths.len() == 1 {
-            extra.push(item(
-                lab("catalog_note", t!("catalog.edit_note")),
-                None,
-                C::EditNote,
-            ));
-            if !arke_core::site::off_disk(&paths[0]) {
-                extra.push(item(
-                    lab("check_locks", t!("locks.menu")),
-                    None,
-                    C::CheckLocks,
-                ));
-            }
-        }
+        push_single_target_items(&mut extra, targets, search_mode);
 
         let mut col_children: Vec<MenuEntry> = Vec::new();
         if let Some(store) = &cat_store {
@@ -182,6 +247,16 @@ impl Explorer {
             C::CheckLocks => {
                 if let Some((path, _)) = targets.into_iter().next() {
                     cx.emit(ExplorerEvent::CheckLocks { path });
+                }
+            }
+            C::UnwrapFolder => {
+                if let Some((path, true)) = targets.into_iter().next() {
+                    self.unwrap_folder(path, cx);
+                }
+            }
+            C::CopyImage => {
+                if let Some((path, false)) = targets.into_iter().next() {
+                    Self::copy_image_to_clipboard(path, cx);
                 }
             }
             _ => {}

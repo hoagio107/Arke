@@ -1789,6 +1789,10 @@ const SHARED_STATE: &[(&str, &str)] = &[
         "explorer/peek.rs WORKER",
         "channel to the single quiet-lane hover read-ahead worker thread; never drawn from by views",
     ),
+    (
+        "explorer/peek.rs CACHES",
+        "weak handles to per-pane hover-peek caches cleared on droppable::drop_all; never drawn from by views",
+    ),
     // Arke in a browser
     (
         "platform/web/files.rs BINNED",

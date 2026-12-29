@@ -534,6 +534,7 @@ pub(crate) use arke_platform::fs_meta::{file_identity, is_cloud_placeholder, vol
 pub(crate) use arke_platform::shell_folders::{resolve_known_folder_guid, resolve_shell_uri};
 
 // Virtual disk image mounting (.iso / .vhd / .vhdx)
+pub(crate) use arke_platform::set_clipboard_image;
 pub(crate) use arke_platform::vdisk::{is_mountable_image, mount_virtual_disk};
 
 // NTFS links (Hard Link, Junction, Symlink) and folder icon customization (`desktop.ini`)

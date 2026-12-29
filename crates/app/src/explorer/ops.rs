@@ -32,7 +32,7 @@ use crate::shell::{
 mod batch_names;
 mod clipboard;
 mod create;
-mod fork;
+pub(crate) mod fork;
 mod rename;
 mod taken_name;
 mod undo;
@@ -63,6 +63,8 @@ actions!(
         RenameFile,
         /// Shift+F2: opens the PowerRename-style batch rename modal for the selected items.
         BatchRename,
+        /// F7: moves selected items into a new folder named by their common prefix.
+        MoveToNewFolderAction,
         /// Tab in the rename box: commits and renames the next item.
         RenameNext,
         /// Shift+Tab in the rename box: commits and renames the previous item.
@@ -76,6 +78,7 @@ actions!(
 pub(crate) fn bind_keys(cx: &mut App) {
     cx.bind_keys([
         KeyBinding::new("shift-f2", BatchRename, Some("Explorer")),
+        KeyBinding::new("f7", MoveToNewFolderAction, Some("Explorer")),
         // Ctrl+Z inside a text input undoes the typing (`text_input.rs`), not a file operation; Ctrl+Y
         // redoes nothing there either.
         KeyBinding::new("ctrl-y", gpui::NoAction, Some("TextInput")),

@@ -12,9 +12,164 @@ use std::sync::Arc;
 
 use gpui::{Context, Window};
 
-use super::{BatchRename, OpFollowUp};
+use super::{BatchRename, MoveToNewFolderAction, OpFollowUp};
 use crate::explorer::{Explorer, ExplorerEvent, spawn_thread};
 use crate::shell::FileOp;
+
+/// Kind of suspicious filename disguise detected on a single file.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum SpoofWarning {
+    /// Filename contains a Unicode BiDi / Right-to-Left Override control (`\u{202E}`, etc.).
+    BidiOverride,
+    /// Executable/script extension disguised behind a document/image/archive extension
+    /// (e.g. `invoice.pdf.exe`).
+    DoubleExtension {
+        /// Apparent decoy extension shown to the user (lowercase, without dot).
+        decoy: &'static str,
+        /// Actual executable extension Windows will launch (lowercase, without dot).
+        actual: &'static str,
+    },
+}
+
+const EXEC_EXTS: &[&str] = &[
+    "exe", "scr", "com", "bat", "cmd", "vbs", "vbe", "js", "jse", "wsf", "wsh", "ps1", "msi",
+    "msp", "hta", "pif", "cpl", "lnk",
+];
+
+const DECOY_EXTS: &[&str] = &[
+    "pdf", "doc", "docx", "xls", "xlsx", "ppt", "pptx", "txt", "rtf", "csv", "odt", "ods", "jpg",
+    "jpeg", "png", "gif", "webp", "bmp", "tif", "tiff", "svg", "mp3", "wav", "mp4", "avi", "mov",
+    "mkv", "zip", "rar", "7z", "psd", "ai", "cdr",
+];
+
+/// Detects filenames attempting to masquerade as harmless documents (Unicode RTLO/BiDi control
+/// characters or `<doc>.<exec>` double extensions such as `invoice.pdf.exe`).
+#[must_use]
+pub(crate) fn spoofed_executable_warning(name: &str) -> Option<SpoofWarning> {
+    if name
+        .chars()
+        .any(|c| matches!(c, '\u{202A}'..='\u{202E}' | '\u{2066}'..='\u{2069}'))
+    {
+        return Some(SpoofWarning::BidiOverride);
+    }
+    let (rest, raw_actual) = name.rsplit_once('.')?;
+    let actual = EXEC_EXTS
+        .iter()
+        .copied()
+        .find(|ext| ext.eq_ignore_ascii_case(raw_actual))?;
+    let (before_decoy, raw_decoy) = rest.rsplit_once('.')?;
+    if before_decoy.trim().is_empty() {
+        return None;
+    }
+    let decoy = DECOY_EXTS
+        .iter()
+        .copied()
+        .find(|ext| ext.eq_ignore_ascii_case(raw_decoy))?;
+    Some(SpoofWarning::DoubleExtension { decoy, actual })
+}
+
+/// Computes a clean folder name from the longest common prefix shared by 2+ selected item names
+/// (e.g. `["Banner_v1.psd", "Banner_v2.psd"]` -> `Some("Banner")`). Returns `None` when fewer
+/// than 2 names share a meaningful valid prefix.
+#[must_use]
+pub(crate) fn common_folder_name(names: &[&str]) -> Option<String> {
+    fn stem(n: &str) -> &str {
+        match n.rsplit_once('.') {
+            Some((s, ext)) if !s.is_empty() && !ext.is_empty() && ext.len() <= 10 => s,
+            _ => n,
+        }
+    }
+    if names.len() < 2 {
+        return None;
+    }
+    let stems: Vec<Vec<char>> = names.iter().map(|n| stem(n).chars().collect()).collect();
+    let first = stems.first()?;
+    let mut prefix_len = first.len();
+    for other in &stems[1..] {
+        prefix_len = prefix_len.min(other.len());
+        let mut matched = 0;
+        while matched < prefix_len && first[matched].eq_ignore_ascii_case(&other[matched]) {
+            matched += 1;
+        }
+        prefix_len = matched;
+        if prefix_len < 2 {
+            return None;
+        }
+    }
+    let cut_mid_word = stems
+        .iter()
+        .any(|s| s.get(prefix_len).is_some_and(|c| c.is_alphanumeric()))
+        && first[prefix_len - 1].is_alphanumeric();
+    let end = if cut_mid_word {
+        first[..prefix_len]
+            .iter()
+            .rposition(|c| matches!(c, ' ' | '_' | '-' | '.' | '(' | '[' | ',' | ';'))
+            .filter(|&pos| pos >= 2)
+            .unwrap_or(prefix_len)
+    } else {
+        prefix_len
+    };
+    let raw: String = first[..end].iter().collect();
+    let cleaned = raw
+        .trim()
+        .trim_end_matches([' ', '_', '-', '.', '(', '[', ',', ';'])
+        .trim();
+    if cleaned.chars().count() < 2 {
+        return None;
+    }
+    arke_core::path::validate_file_name(cleaned).ok()?;
+    Some(cleaned.to_owned())
+}
+
+/// Encodes an RGBA image into a 32-bit bottom-up Windows `CF_DIB` (`BITMAPINFOHEADER` + BGRA
+/// pixels) ready for `SetClipboardData(CF_DIB, ...)`.
+fn rgba_to_dib(rgba: &image::RgbaImage) -> Vec<u8> {
+    let (w, h) = rgba.dimensions();
+    let pixel_bytes = (w as usize).saturating_mul(h as usize).saturating_mul(4);
+    let mut out = Vec::with_capacity(40 + pixel_bytes);
+    out.extend_from_slice(&40u32.to_le_bytes()); // biSize
+    out.extend_from_slice(&w.cast_signed().to_le_bytes()); // biWidth
+    out.extend_from_slice(&h.cast_signed().to_le_bytes()); // biHeight (>0 = bottom-up)
+    out.extend_from_slice(&1u16.to_le_bytes()); // biPlanes
+    out.extend_from_slice(&32u16.to_le_bytes()); // biBitCount
+    out.extend_from_slice(&0u32.to_le_bytes()); // biCompression = BI_RGB
+    out.extend_from_slice(&(pixel_bytes as u32).to_le_bytes()); // biSizeImage
+    out.extend_from_slice(&0i32.to_le_bytes()); // biXPelsPerMeter
+    out.extend_from_slice(&0i32.to_le_bytes()); // biYPelsPerMeter
+    out.extend_from_slice(&0u32.to_le_bytes()); // biClrUsed
+    out.extend_from_slice(&0u32.to_le_bytes()); // biClrImportant
+    for y in (0..h).rev() {
+        for x in 0..w {
+            let [r, g, b, a] = rgba.get_pixel(x, y).0;
+            out.extend_from_slice(&[b, g, r, a]);
+        }
+    }
+    out
+}
+
+/// Decodes a local image file (capped at 64 MiB / 16384px) and writes both PNG and `CF_DIB`
+/// formats onto the system clipboard.
+fn copy_image_file_blocking(path: &Path) -> Result<(), String> {
+    const MAX_FILE_BYTES: u64 = 64 * 1024 * 1024;
+    let meta = std::fs::metadata(path).map_err(|e| e.to_string())?;
+    if meta.len() > MAX_FILE_BYTES {
+        return Err(t!("copy_image.too_large").into_owned());
+    }
+    let bytes = std::fs::read(path).map_err(|e| e.to_string())?;
+    let mut reader = image::ImageReader::new(std::io::Cursor::new(&bytes))
+        .with_guessed_format()
+        .map_err(|e| e.to_string())?;
+    let mut limits = image::Limits::default();
+    limits.max_image_width = Some(16_384);
+    limits.max_image_height = Some(16_384);
+    limits.max_alloc = Some(256 * 1024 * 1024);
+    reader.limits(limits);
+    let decoded = reader.decode().map_err(|e| e.to_string())?;
+    let rgba = decoded.to_rgba8();
+    let png = arke_core::thumbs::to_png(&rgba).map_err(|e| e.to_string())?;
+    let dib = rgba_to_dib(&rgba);
+    crate::platform::sys::set_clipboard_image(&png, &dib)
+}
 
 fn format_ymd(time: std::time::SystemTime) -> Option<String> {
     let secs = i64::try_from(time.duration_since(std::time::UNIX_EPOCH).ok()?.as_secs()).ok()?;
@@ -81,6 +236,103 @@ fn create_links_from_clipboard(
 }
 
 impl Explorer {
+    /// F7 action: moves the current selection into a new folder (named by common prefix when found).
+    pub(in crate::explorer) fn move_to_new_folder_action(
+        &mut self,
+        _: &MoveToNewFolderAction,
+        _: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        if !self.picker_mode.is_active() {
+            self.move_into_new_folder(cx);
+        }
+    }
+
+    /// "Move contents out" (unwrap folder): moves every direct child of `folder` into its parent
+    /// directory and removes the emptied folder (with full Ctrl+Z undo via `follow.merged`).
+    pub(crate) fn unwrap_folder(&mut self, folder: PathBuf, cx: &mut Context<Self>) {
+        if self.search.mode || self.picker_mode.is_active() || arke_core::site::off_disk(&folder) {
+            return;
+        }
+        let Some(parent) = folder.parent().map(Path::to_path_buf) else {
+            return;
+        };
+        let folder_scan = folder.clone();
+        let (tx, rx) = flume::bounded::<Result<Vec<PathBuf>, String>>(1);
+        spawn_thread("unwrap-scan", move || {
+            let res = std::fs::read_dir(&folder_scan)
+                .map_err(|e| e.to_string())
+                .map(|entries| {
+                    entries
+                        .filter_map(Result::ok)
+                        .map(|e| e.path())
+                        .collect::<Vec<_>>()
+                });
+            let _ = tx.send(res);
+        });
+        cx.spawn(async move |this, cx| {
+            let Ok(result) = rx.recv_async().await else {
+                return;
+            };
+            let _ = this.update(cx, |this, cx| match result {
+                Ok(sources) if sources.is_empty() => {
+                    this.notice.text = Some(t!("unwrap_folder.empty").into_owned());
+                    cx.notify();
+                }
+                Ok(sources) => {
+                    let select: Vec<Arc<str>> = sources
+                        .iter()
+                        .filter_map(|p| p.file_name())
+                        .map(|n| Arc::from(n.to_string_lossy().as_ref()))
+                        .collect();
+                    let follow = OpFollowUp {
+                        dest: Some(parent.clone()),
+                        select,
+                        merged: Some(folder),
+                        ..OpFollowUp::default()
+                    };
+                    this.run_op(
+                        FileOp::Move {
+                            sources,
+                            dest: parent,
+                        },
+                        follow,
+                        cx,
+                    );
+                }
+                Err(error) => {
+                    this.notice.text = Some(t!("unwrap_folder.failed", error = error).into_owned());
+                    cx.notify();
+                }
+            });
+        })
+        .detach();
+    }
+
+    /// Decodes an image file off the UI thread and copies its pixels (PNG + CF_DIB) to clipboard.
+    pub(crate) fn copy_image_to_clipboard(path: PathBuf, cx: &mut Context<Self>) {
+        let (tx, rx) = flume::bounded(1);
+        spawn_thread("copy-image", move || {
+            let _ = tx.send(copy_image_file_blocking(&path));
+        });
+        cx.spawn(async move |this, cx| {
+            let Ok(result) = rx.recv_async().await else {
+                return;
+            };
+            let _ = this.update(cx, |this, cx| match result {
+                Ok(()) => {
+                    this.notice.text = Some(t!("copy_image.done").into_owned());
+                    cx.notify();
+                }
+                Err(error) => {
+                    this.notice.text = Some(t!("copy_image.failed", error = error).into_owned());
+                    cx.notify();
+                }
+            });
+        })
+        .detach();
+    }
+
     /// Shift+F2 action: opens the batch rename dialog for the selected items.
     pub(in crate::explorer) fn batch_rename_action(
         &mut self,
@@ -221,5 +473,71 @@ impl Explorer {
             });
         })
         .detach();
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn common_folder_name_extracts_clean_shared_prefix() {
+        assert_eq!(
+            common_folder_name(&["Banner_v1.psd", "Banner_v2.psd"]).as_deref(),
+            Some("Banner")
+        );
+        assert_eq!(
+            common_folder_name(&["2026-12 Report A.pdf", "2026-12 Report B.pdf"]).as_deref(),
+            Some("2026-12 Report")
+        );
+        // Single item or unrelated names return None (caller falls back to default "New folder").
+        assert_eq!(common_folder_name(&["only_one.txt"]), None);
+        assert_eq!(common_folder_name(&["alpha.png", "beta.png"]), None);
+        // Multibyte UTF-8 prefix is handled on char boundaries without panic.
+        assert_eq!(
+            common_folder_name(&["Thiết kế_01.cdr", "Thiết kế_02.cdr"]).as_deref(),
+            Some("Thiết kế")
+        );
+    }
+
+    #[test]
+    fn spoofed_executable_warning_flags_double_extensions_and_rtlo() {
+        assert_eq!(
+            spoofed_executable_warning("invoice.pdf.exe"),
+            Some(SpoofWarning::DoubleExtension {
+                decoy: "pdf",
+                actual: "exe",
+            })
+        );
+        assert_eq!(
+            spoofed_executable_warning("Photo.JPG.SCR"),
+            Some(SpoofWarning::DoubleExtension {
+                decoy: "jpg",
+                actual: "scr",
+            })
+        );
+        assert_eq!(
+            spoofed_executable_warning("report\u{202E}fdp.exe"),
+            Some(SpoofWarning::BidiOverride)
+        );
+        // Benign multi-dot filenames must not trigger false alarms.
+        assert_eq!(spoofed_executable_warning("archive.tar.gz"), None);
+        assert_eq!(spoofed_executable_warning("bundle.min.js"), None);
+        assert_eq!(spoofed_executable_warning("report.v2.pdf"), None);
+        assert_eq!(spoofed_executable_warning("setup.x64.exe"), None);
+    }
+
+    #[test]
+    fn rgba_to_dib_produces_valid_bottom_up_32bit_bitmap() {
+        let mut img = image::RgbaImage::new(2, 2);
+        img.put_pixel(0, 0, image::Rgba([255, 0, 0, 255])); // top-left = red
+        img.put_pixel(0, 1, image::Rgba([0, 0, 255, 128])); // bottom-left = blue
+        let dib = rgba_to_dib(&img);
+        assert_eq!(dib.len(), 40 + 2 * 2 * 4);
+        assert_eq!(u32::from_le_bytes(dib[0..4].try_into().unwrap()), 40);
+        // Bottom row (y=1) is stored first in bottom-up DIB as BGRA: blue = [255, 0, 0, 128].
+        assert_eq!(&dib[40..44], &[255, 0, 0, 128]);
+        // Top row (y=0) is stored second: red = [0, 0, 255, 255].
+        assert_eq!(&dib[48..52], &[0, 0, 255, 255]);
     }
 }
