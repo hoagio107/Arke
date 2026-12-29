@@ -30,7 +30,6 @@ use gpui::{
     TitlebarOptions, Window, WindowBounds, WindowOptions, anchored, deferred, div, prelude::*, px,
     size, svg,
 };
-use rust_i18n::t;
 
 use crate::app_windows::{bring_to_front, home_folder, window_app_id};
 use crate::assets::Icon;

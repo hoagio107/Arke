@@ -12,7 +12,6 @@ use gpui::{
     AnyElement, ClickEvent, Context, Entity, FocusHandle, Focusable as _, KeyDownEvent,
     MouseDownEvent, SharedString, Subscription, Window, div, prelude::*,
 };
-use rust_i18n::t;
 
 use super::Workspace;
 use crate::catalog_store::CatalogStore;

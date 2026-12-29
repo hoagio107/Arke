@@ -5,7 +5,6 @@
 //! Settings rows for Windows' Open / Save file dialog replacement (`arke_dialog.dll`).
 
 use gpui::{AnyElement, ClickEvent, Context, Entity, Window, div, prelude::*};
-use rust_i18n::t;
 
 use super::rows::{card, icon_col, needs, set, sub_row_with, switch};
 use super::{Page, SettingsPanel};

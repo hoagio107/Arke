@@ -15,7 +15,6 @@ use gpui::{
     AnyElement, ClickEvent, Context, ElementId, InteractiveElement as _, MouseButton, SharedString,
     div, prelude::*, svg,
 };
-use rust_i18n::t;
 
 use super::Sidebar;
 use super::sections::{section_label, section_rule};

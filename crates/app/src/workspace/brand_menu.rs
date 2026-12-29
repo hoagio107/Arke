@@ -5,7 +5,6 @@
 //! Fork satellite module for the unified Arke logo menu (`Edit layout…` + `Settings`).
 
 use gpui::{AnyElement, App, ClickEvent, MouseButton, MouseDownEvent, WeakEntity, div, prelude::*};
-use rust_i18n::t;
 
 use super::sidebar::{SidebarAction, SidebarRow};
 use super::{TooltipBelowExt as _, Workspace};

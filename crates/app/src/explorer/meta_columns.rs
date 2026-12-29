@@ -19,7 +19,6 @@ use arke_core::Entry;
 use arke_core::entry::CloudSync;
 use arke_core::filetype::can_read_photo_header;
 use gpui::{Context, SharedString};
-use rust_i18n::t;
 
 use super::{AppEvent, Explorer, ViewMode, spawn_thread};
 use crate::prefs::Col;

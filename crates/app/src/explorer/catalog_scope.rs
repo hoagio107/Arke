@@ -12,7 +12,6 @@ use std::sync::Arc;
 use arke_core::index_query as iq;
 use arke_core::{Entry, EntryKind, SearchHit, SearchResults};
 use gpui::{App, Context};
-use rust_i18n::t;
 
 use super::Explorer;
 use super::scope::{MAX_COMPUTER_HITS, Scope};
@@ -119,6 +118,8 @@ pub(super) fn empty_search_results(generation: arke_core::service::Gen) -> Searc
         contents: false,
         read: 0,
         similar: 0,
+        missing: 0,
+        unread: 0,
     }
 }
 
@@ -194,6 +195,8 @@ impl Explorer {
                 contents: false,
                 read: 0,
                 similar: 0,
+                missing: 0,
+                unread: 0,
             });
         });
         self.pc_query.task = Some(cx.spawn(async move |this, cx| {

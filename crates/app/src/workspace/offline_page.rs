@@ -26,7 +26,6 @@ use gpui::{
     MouseButton, MouseDownEvent, Render, Subscription, Task, UniformListScrollHandle, Window, div,
     prelude::*, uniform_list,
 };
-use rust_i18n::t;
 
 use super::Workspace;
 use crate::assets::Icon;

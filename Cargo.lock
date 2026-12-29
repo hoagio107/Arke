@@ -336,7 +336,7 @@ dependencies = [
 
 [[package]]
 name = "arke-app"
-version = "0.15.1"
+version = "0.15.2"
 dependencies = [
  "accesskit",
  "arke-catalog",
@@ -356,10 +356,14 @@ dependencies = [
  "env_logger",
  "flate2",
  "foldhash",
+ "getrandom 0.2.17",
+ "getrandom 0.3.4",
+ "getrandom 0.4.3",
  "gpui-pre",
  "gpui-pre-platform",
  "gpui-pre-windows",
  "image",
+ "js-sys",
  "log",
  "md5",
  "minisign",
@@ -377,6 +381,7 @@ dependencies = [
  "tempfile",
  "thiserror 2.0.21",
  "unicode-segmentation",
+ "wasm-bindgen",
  "windows 0.62.2",
  "windows-core 0.62.2",
  "zip",
@@ -384,7 +389,7 @@ dependencies = [
 
 [[package]]
 name = "arke-catalog"
-version = "0.15.1"
+version = "0.15.2"
 dependencies = [
  "arke-core",
  "blake3",
@@ -442,7 +447,7 @@ dependencies = [
 
 [[package]]
 name = "arke-design-preview"
-version = "0.15.1"
+version = "0.15.2"
 dependencies = [
  "arke-channel",
  "arke-formats",
@@ -460,7 +465,7 @@ dependencies = [
 
 [[package]]
 name = "arke-dialog"
-version = "0.15.1"
+version = "0.15.2"
 dependencies = [
  "embed-resource",
  "parking_lot",
@@ -485,7 +490,7 @@ dependencies = [
 
 [[package]]
 name = "arke-indexd"
-version = "0.15.1"
+version = "0.15.2"
 dependencies = [
  "arke-channel",
  "arke-core",
@@ -575,6 +580,7 @@ dependencies = [
  "raw-window-handle",
  "serde",
  "unicode-segmentation",
+ "wasm-bindgen",
  "windows 0.62.2",
  "x11rb",
 ]

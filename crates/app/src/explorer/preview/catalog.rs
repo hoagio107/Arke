@@ -9,7 +9,6 @@ use std::path::Path;
 
 use arke_core::Fs;
 use gpui::{AnyElement, ClickEvent, Context, Pixels, SharedString, div, prelude::*};
-use rust_i18n::t;
 
 use super::{
     IMAGE_SIDE, PageTurn, PluginPreview, Preview, PreviewBody, PreviewData, PreviewEvent,

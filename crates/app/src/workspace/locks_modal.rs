@@ -16,7 +16,6 @@ use gpui::{
     AnyElement, ClickEvent, Context, FocusHandle, KeyDownEvent, MouseDownEvent, Role, Task, Window,
     div, prelude::*, svg,
 };
-use rust_i18n::t;
 
 use super::Workspace;
 use crate::a11y::A11yExt as _;

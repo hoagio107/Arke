@@ -29,7 +29,6 @@ use gpui::{
     Role, SharedString, Subscription, Task, UniformListScrollHandle, Window, div, prelude::*,
     relative, svg, uniform_list,
 };
-use rust_i18n::t;
 
 use super::Workspace;
 use super::disk_usage_layout::{TileKind, TreemapInput, TreemapRect, layout_treemap};

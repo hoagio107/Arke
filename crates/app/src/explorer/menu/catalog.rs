@@ -8,7 +8,6 @@
 use std::path::{Path, PathBuf};
 
 use gpui::{App, Context};
-use rust_i18n::t;
 
 use super::access::own_access;
 use super::{MenuCommand, MenuEntry, item, lab};

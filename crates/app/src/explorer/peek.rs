@@ -194,7 +194,10 @@ fn worker() -> &'static flume::Sender<PeekJob> {
 /// Whether `path` is strictly a local on-disk directory candidate (no servers, archives, or UNC).
 pub(super) fn eligible_path(path: &Path) -> bool {
     !arke_core::site::off_disk(path)
-        && !arke_core::path::is_unc(path)
+        && !matches!(
+            arke_core::path::network_hint(path),
+            arke_core::path::NetworkHint::Network
+        )
         && !arke_core::fs::old_listing()
 }
 

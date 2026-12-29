@@ -146,8 +146,8 @@ Ambas descargas son el mismo Arke, con las mismas funciones y actualizaciones:
 
 - **Instalador**: agrega Arke al menú Inicio y a Configuración › Aplicaciones, para su cuenta sin
   aprobación de administrador o para todos los usuarios.
-- **Portable**: un único exe que funciona desde cualquier carpeta. Configuración › Acerca de y
-  actualizaciones › **Quitar Arke de este equipo** lo elimina.
+- **Portable**: un único exe que funciona desde cualquier carpeta. Configuración › Acerca de Arke
+  y actualizaciones › **Quitar Arke de este equipo** lo elimina.
 
 Con [Scoop](https://scoop.sh), que además lo mantiene actualizado:
 
@@ -187,7 +187,7 @@ una red); usarlo, incluso dentro de una empresa, no conlleva ninguna.
 Nada, a menos que usted lo pida. El instalador, el servicio de búsqueda opcional y el ajuste opcional
 «Abrir carpetas en Arke» escriben en el registro, y cada uno se deshace al quitarlo o desactivarlo.
 [What Arke changes on your system](docs/system-changes.md) (en inglés) enumera cada clave y cada
-archivo. Configuración › Acerca de y actualizaciones › **Quitar Arke de este equipo** lo elimina todo.
+archivo. Configuración › Acerca de Arke y actualizaciones › **Quitar Arke de este equipo** lo elimina todo.
 
 </details>
 
@@ -235,7 +235,7 @@ lugar](docs/what-arke-wont-do.md) (en inglés).
 
 ## Comentarios
 
-**Configuración › Acerca de y actualizaciones › Informar de un problema** rellena una incidencia con
+**Configuración › Acerca de Arke y actualizaciones › Informar de un problema** rellena una incidencia con
 sus versiones, los ajustes principales y las últimas líneas del registro, sin los nombres de su
 cuenta, equipo, servidor ni archivos. También indica cómo está instalado Arke (con los nombres de
 carpeta ocultos) y su uso de memoria, los antivirus que muestra Seguridad de Windows y si están

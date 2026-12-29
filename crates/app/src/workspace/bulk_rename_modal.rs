@@ -17,7 +17,6 @@ use gpui::{
     AnyElement, ClickEvent, Context, Entity, FocusHandle, Focusable as _, KeyDownEvent,
     MouseDownEvent, Role, SharedString, Subscription, Window, div, prelude::*, px, svg,
 };
-use rust_i18n::t;
 
 use super::Workspace;
 use crate::a11y::A11yExt as _;
