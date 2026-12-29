@@ -1,35 +1,30 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="256" height="256" viewBox="0 0 846.66 846.66" fill-rule="evenodd" clip-rule="evenodd">
   <defs>
-    <clipPath id="backFlapClip">
-      <path d="M446.07 142.38c8.48,-14.62 24.31,-24.45 42.42,-24.45l232.92 0c22.41,0 40.58,18.17 40.58,40.58l0 201.63 -677.32 0 0 -150.2c0,-22.42 18.17,-40.58 40.58,-40.58l277.03 0c18.12,0 33.94,-9.83 42.42,-24.45 0.48,-0.83 0.94,-1.67 1.37,-2.53z"/>
-    </clipPath>
-    <filter id="flapShadow" x="-15%" y="-15%" width="130%" height="130%">
-      <feGaussianBlur stdDeviation="24"/>
-    </filter>
-    <linearGradient id="frontBodyGrad" gradientUnits="userSpaceOnUse" x1="423.33" y1="728.73" x2="423.33" y2="261">
+    <linearGradient id="backFlapGrad" gradientUnits="userSpaceOnUse" x1="423.33" y1="117.93" x2="423.33" y2="360.14">
+      <stop offset="0" stop-color="#F6BF3A"/>
+      <stop offset="0.74902" stop-color="#E39C1D"/>
+      <stop offset="1" stop-color="#CF7900"/>
+    </linearGradient>
+    <linearGradient id="frontBodyGrad" gradientUnits="userSpaceOnUse" x1="423.01" y1="728" x2="423.01" y2="261.01">
       <stop offset="0" stop-color="#F6932B"/>
       <stop offset="0.321569" stop-color="#F6A932"/>
       <stop offset="1" stop-color="#F6C03A"/>
     </linearGradient>
-    <linearGradient id="dotGrad1" gradientUnits="userSpaceOnUse" x1="538.32" y1="351.73" x2="575.27" y2="388.68">
+    <linearGradient id="dotGrad1" gradientUnits="userSpaceOnUse" x1="538.05" y1="351.01" x2="575.05" y2="388.01">
       <stop offset="0" stop-color="#ED3237"/>
       <stop offset="1" stop-color="#C33437"/>
     </linearGradient>
-    <linearGradient id="dotGrad2" gradientUnits="userSpaceOnUse" x1="615.15" y1="351.73" x2="652.1" y2="388.68">
+    <linearGradient id="dotGrad2" gradientUnits="userSpaceOnUse" x1="615" y1="351.01" x2="652" y2="388.01">
       <stop offset="0" stop-color="#ED3237"/>
       <stop offset="1" stop-color="#C33437"/>
     </linearGradient>
-    <linearGradient id="dotGrad3" gradientUnits="userSpaceOnUse" x1="688.32" y1="351.73" x2="725.27" y2="388.68">
+    <linearGradient id="dotGrad3" gradientUnits="userSpaceOnUse" x1="688.05" y1="351.01" x2="725.05" y2="388.01">
       <stop offset="0" stop-color="#ED3237"/>
       <stop offset="1" stop-color="#C33437"/>
     </linearGradient>
   </defs>
-  <!-- Back golden folder flap -->
-  <path fill="#F6C03A" d="M446.07 142.38c8.48,-14.62 24.31,-24.45 42.42,-24.45l232.92 0c22.41,0 40.58,18.17 40.58,40.58l0 201.63 -677.32 0 0 -150.2c0,-22.42 18.17,-40.58 40.58,-40.58l277.03 0c18.12,0 33.94,-9.83 42.42,-24.45 0.48,-0.83 0.94,-1.67 1.37,-2.53z"/>
-  <!-- Soft depth shadow cast behind the sheets onto the back flap -->
-  <g clip-path="url(#backFlapClip)">
-    <path fill="#7A4B00" fill-opacity="0.22" filter="url(#flapShadow)" d="M470.39 273.46c-8.48,-14.62 -24.3,-24.45 -42.42,-24.45l-302.72 0c-22.41,0 -40.58,18.16 -40.58,40.58l0 386.56c0,22.41 18.17,40.58 40.58,40.58l596.16 0c22.41,0 40.58,-18.17 40.58,-40.58l0 -335.14c0,-22.41 -18.17,-40.58 -40.58,-40.58l-207.23 0c-18.11,0 -33.94,-9.83 -42.42,-24.44 -0.48,-0.83 -0.94,-1.68 -1.37,-2.53z"/>
-  </g>
+  <!-- Back golden-amber gradient folder flap -->
+  <path fill="url(#backFlapGrad)" d="M446.07 142.38c8.48,-14.62 24.31,-24.45 42.42,-24.45l232.92 0c22.41,0 40.58,18.17 40.58,40.58l0 201.63 -677.32 0 0 -150.2c0,-22.42 18.17,-40.58 40.58,-40.58l277.03 0c18.12,0 33.94,-9.83 42.42,-24.45 0.48,-0.83 0.94,-1.67 1.37,-2.53z"/>
   <!-- Stacked paper sheets -->
   <path fill="#F1F1EF" d="M163.39 193.63l519.88 0c10.1,0 18.36,8.26 18.36,18.36l0 207.63 -556.6 0 0 -207.63c0,-10.1 8.26,-18.36 18.36,-18.36z"/>
   <path fill="#FFFFFF" d="M130.31 220.94l586.04 0c10.1,0 18.36,8.26 18.36,18.36l0 207.62 -622.76 0 0 -207.62c0,-10.1 8.26,-18.36 18.36,-18.36z"/>

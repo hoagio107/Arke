@@ -122,6 +122,7 @@ keyboard starts on Continue:
 | Ctrl+Shift+1, Ctrl+Shift+2, Ctrl+Shift+3, Ctrl+Shift+4 | Icons: extra large, large, medium, small |
 | Ctrl+Shift+5 | List view |
 | Ctrl+Shift+9 | Photos: the photo wall |
+| Ctrl+Shift+B | Toggle flat view (show files in subfolders) |
 | Ctrl+= , Ctrl+- , Ctrl+0 | Zoom the list in, out, reset |
 
 On the photo wall, Up and Down move within a column of pictures, Left and Right to the previous

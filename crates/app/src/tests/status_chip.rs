@@ -190,9 +190,10 @@ fn a_selection_adds_its_count_and_size(cx: &mut TestAppContext) {
     assert!(cx.debug_bounds("status-row-selection").is_some());
     select(cx, &view, &["a.txt", "b.txt"]);
     let two = t!("sel.count", count = "2");
+    let compare = t!("sel.compare_larger", name = "b.txt", diff = format_size(18));
     assert_eq!(
         row_text(cx),
-        Some(format!("3 items, {two} · {}", format_size(42)))
+        Some(format!("3 items, {two} · {} · {compare}", format_size(42)))
     );
     select(cx, &view, &[]);
     assert_eq!(row_text(cx).as_deref(), Some("3 items"));

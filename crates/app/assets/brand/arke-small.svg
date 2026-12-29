@@ -1,19 +1,24 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="32" height="32" viewBox="48 48 750.66 750.66" fill-rule="evenodd" clip-rule="evenodd">
   <defs>
-    <linearGradient id="frontBodyGrad" gradientUnits="userSpaceOnUse" x1="423.33" y1="728.73" x2="423.33" y2="261">
+    <linearGradient id="backFlapGrad" gradientUnits="userSpaceOnUse" x1="423.33" y1="117.93" x2="423.33" y2="360.14">
+      <stop offset="0" stop-color="#F6BF3A"/>
+      <stop offset="0.74902" stop-color="#E39C1D"/>
+      <stop offset="1" stop-color="#CF7900"/>
+    </linearGradient>
+    <linearGradient id="frontBodyGrad" gradientUnits="userSpaceOnUse" x1="423.01" y1="728" x2="423.01" y2="261.01">
       <stop offset="0" stop-color="#F6932B"/>
-      <stop offset="0.35" stop-color="#F6A932"/>
+      <stop offset="0.321569" stop-color="#F6A932"/>
       <stop offset="1" stop-color="#F6C03A"/>
     </linearGradient>
   </defs>
-  <!-- Slightly deeper warm gold back flap so white sheets read sharply at 16–32 px -->
-  <path fill="#E8AE26" d="M446.07 142.38c8.48,-14.62 24.31,-24.45 42.42,-24.45l232.92 0c22.41,0 40.58,18.17 40.58,40.58l0 201.63 -677.32 0 0 -150.2c0,-22.42 18.17,-40.58 40.58,-40.58l277.03 0c18.12,0 33.94,-9.83 42.42,-24.45 0.48,-0.83 0.94,-1.67 1.37,-2.53z"/>
-  <!-- Crisp stacked white sheets -->
+  <!-- Back golden-amber gradient folder flap -->
+  <path fill="url(#backFlapGrad)" d="M446.07 142.38c8.48,-14.62 24.31,-24.45 42.42,-24.45l232.92 0c22.41,0 40.58,18.17 40.58,40.58l0 201.63 -677.32 0 0 -150.2c0,-22.42 18.17,-40.58 40.58,-40.58l277.03 0c18.12,0 33.94,-9.83 42.42,-24.45 0.48,-0.83 0.94,-1.67 1.37,-2.53z"/>
+  <!-- Crisp stacked paper sheets -->
   <path fill="#E8E8E4" d="M163.39 186l519.88 0c10.1,0 18.36,8.26 18.36,18.36l0 215.26 -556.6 0 0 -215.26c0,-10.1 8.26,-18.36 18.36,-18.36z"/>
   <path fill="#FFFFFF" d="M130.31 218l586.04 0c10.1,0 18.36,8.26 18.36,18.36l0 210.56 -622.76 0 0 -210.56c0,-10.1 8.26,-18.36 18.36,-18.36z"/>
   <!-- Front golden-orange folder body -->
   <path fill="url(#frontBodyGrad)" d="M470.39 285.46c-8.48,-14.62 -24.3,-24.45 -42.42,-24.45l-302.72 0c-22.41,0 -40.58,18.16 -40.58,40.58l0 386.56c0,22.41 18.17,40.58 40.58,40.58 0.78,-0.1 2.41,-0.2 4.8,-0.28 58.37,-2.1 575.08,0.21 590.99,0.28 0.12,0 0.25,0 0.37,0 22.41,0 40.58,-18.17 40.58,-40.58l0 -335.14c0,-22.41 -18.17,-40.58 -40.58,-40.58l-207.23 0c-18.11,0 -33.94,-9.83 -42.42,-24.44 -0.48,-0.83 -0.94,-1.68 -1.37,-2.53z"/>
-  <!-- Three signature red dots (slightly enlarged for crisp readability at 16–32 px) -->
+  <!-- Three signature red rounded squares (slightly enlarged for crisp readability at 16-32 px) -->
   <rect x="526" y="340" width="58" height="58" rx="18" fill="#E32F34"/>
   <rect x="604" y="340" width="58" height="58" rx="18" fill="#E32F34"/>
   <rect x="682" y="340" width="58" height="58" rx="18" fill="#E32F34"/>
